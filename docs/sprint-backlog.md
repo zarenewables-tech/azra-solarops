@@ -1,0 +1,136 @@
+# Sprint backlog and status
+
+Derived from blueprint Part K (section 27), with acceptance tests from Part J (25.1).
+Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of every sprint.
+
+## Sprint 0 — Repository and engineering governance ✅ (awaiting owner review)
+
+- [x] Inspect existing repository and preserve useful code (`docs/legacy/solar-design-suite-review.md`)
+- [x] `CLAUDE.md`, `README.md`, architecture notes, `.env.example`
+- [x] Monorepo layout per blueprint 21.2
+- [x] Docker Compose: web, API, PostgreSQL, Redis, all with health checks
+- [x] Linting, formatting, type checks, tests (ruff, mypy strict, pytest; ESLint, Prettier, tsc, Vitest)
+- [x] CI workflow for tests, static checks and Docker health
+- [x] Task checklist from the specification (this file)
+- [x] Health endpoints: `/api/v1/health`, `/api/v1/health/ready`, web `/healthz`
+
+**Done when:** a developer can clone, configure `.env`, run Docker Compose and open web/API health checks.
+
+## Sprint 1 — Identity, tenancy and permissions
+
+- [ ] Decide authentication approach (server-side sessions vs OIDC provider) — owner input needed
+- [ ] Tables: organizations, users, organization_memberships, role_permissions, audit_logs
+- [ ] Authentication, password reset, invite flow, MFA option for owners/admins
+- [ ] RBAC for the 12 roles in blueprint section 6; organisation-scoped APIs
+- [ ] CSRF protection and rate limiting on auth endpoints
+- [ ] Audit logging foundation
+- [ ] Tenant-isolation automated tests (API, service, database, file layers)
+
+**Done when:** two test organisations are isolated at API, database/service and file access layers.
+
+## Sprint 2 — Clients, projects and intake
+
+- [ ] Clients and contacts
+- [ ] Project create/edit/list/detail; unique (organization_id, project_number)
+- [ ] Six-step project wizard with save-as-draft (blueprint 9.1)
+- [ ] Country (IN/US exactly one), state, AHJ/DISCOM, utility fields; unverified-profile warning + acknowledgement
+- [ ] Intake completeness checklist; private S3-compatible file storage with SHA-256, MIME/size/signature checks
+- [ ] Project activity timeline and statuses (blueprint 7.2)
+
+**Done when:** a user can create a complete India or US project record and upload source files.
+
+## Sprint 3 — Equipment catalogue and design revisions
+
+- [ ] Manufacturers, equipment models, certifications (evidence-linked)
+- [ ] Datasheet upload and verification state
+- [ ] Project equipment snapshots (catalogue changes never mutate issued projects)
+- [ ] PV system configuration
+- [ ] Design revisions (R0, R1 …) with supersedes relationship
+
+**Done when:** equipment changes cannot silently mutate a previous revision.
+
+## Sprint 4 — Calculation engine foundations
+
+- [ ] Unit conversion library (value + unit, SI internally; m/ft, mm²/AWG, °C/°F, kW/kVA)
+- [ ] Typed calculation input/output schemas; PASS/FAIL/WARNING/NOT CHECKED/NOT APPLICABLE
+- [ ] Temperature-corrected Voc/Vmp; string sizing and MPPT checks (blueprint 11)
+- [ ] DC/AC ratio and inverter capacity checks
+- [ ] calculation_runs persistence and reproducibility
+- [ ] Golden-case harness (cases supplied and signed off by Azra)
+
+**Done when:** Azra reviewers approve the first golden cases and results reproduce exactly within agreed tolerances.
+
+## Sprint 5 — Cable calculation modules
+
+- [ ] Cable catalogue and **verified** ampacity tables (from Azra-supplied sources only)
+- [ ] Derating engine; DC and single/three-phase AC voltage drop (blueprint 12)
+- [ ] Optional adiabatic short-circuit check where data supports it
+- [ ] “ampacity data unavailable — engineer selection required” path
+
+**Done when:** reviewer-verified cable test cases pass and incomplete data never produces false approval.
+
+## Sprint 6 — Country packs and jurisdiction rules
+
+- [ ] Standards source register (seed from blueprint Part O as metadata only)
+- [ ] Versioned India national baseline; state/DISCOM profile schema + verified pilot profile(s)
+- [ ] Versioned US code profile schema; AHJ/utility profile schema + verified pilot profile(s)
+- [ ] Effective dates, evidence, reviewer workflow and publish gate; regression tests
+
+**Done when:** a project run records the exact rule version used and can be reproduced later.
+
+## Sprint 7 — Drawings and document pack
+
+- [ ] Choose background-job library (RQ vs Celery) and PDF route
+- [ ] Template engine and title block (no fabricated seals/signatures)
+- [ ] SLD data model and generator; equipment, string, cable schedules; BOQ
+- [ ] Calculation report PDF; package index and revision stamp; DXF proof of concept
+
+**Done when:** a reviewer can generate a consistent draft package from a reference project.
+
+## Sprint 8 — QA, comments and customer portal
+
+- [ ] QA checklist templates (blueprint 19.4); findings; sign-off with identity/role/revision
+- [ ] Customer invite and secure portal; comments; revision requests
+- [ ] Immutable issued packages and version compare
+
+**Done when:** a client can review a package and request revision without email/file confusion.
+
+## Sprint 9 — Quotes, subscriptions and credits
+
+- [ ] Market-aware plan catalogue (prices as data with effective dates)
+- [ ] Quotes and approval; project-credit ledger
+- [ ] India gateway and US provider adapters; webhook idempotency; invoice export
+
+**Done when:** credits are charged once, reconciled and visible to the organisation owner.
+
+## Sprint 10 — Dashboards, monitoring and production hardening
+
+- [ ] PM/management dashboards, workload, QA queue, turnaround analytics
+- [ ] Error and job monitoring; backup/restore drill; security review; pilot deployment
+
+**Done when:** pilot customers can use the platform on live projects with support and rollback plans.
+
+## Sprint 11 — BESS worksheet (Release 1.1)
+
+- [ ] Load profile import; battery/PCS catalogue; energy/power/duration/EOL calculations (blueprint 16)
+- [ ] BESS schedule and report; NFPA 855 / India BESS references via rule packs
+- [ ] Mandatory engineer and specialist review checklist
+
+**Done when:** at least two BESS examples are reviewed by qualified engineers and every non-automated safety issue is flagged.
+
+## Release 1 acceptance tests (blueprint 25.1) — tracked across sprints
+
+- [ ] India C&I rooftop project with DISCOM/state profile or marked unverified (S2, S6)
+- [ ] US C&I rooftop project with AHJ/utility/code profile or marked unverified (S2, S6)
+- [ ] A project cannot mix India and US rule packs (S2, S6)
+- [ ] Module/inverter data with datasheet evidence (S3)
+- [ ] String sizing shows cold Voc / hot Vmp and refuses false PASS on missing inputs (S4)
+- [ ] Cable sizing shows ampacity source, derating, allowable ampacity and VD (S5)
+- [ ] Cable size cannot be approved without ampacity table / installation conditions (S5)
+- [ ] SLD consistent with structured equipment and string data (S7)
+- [ ] Checker can reject a revision and create findings (S8)
+- [ ] Revision creates new immutable calculation and document version (S3, S7)
+- [ ] Customer can comment/approve without seeing other customers' projects (S1, S8)
+- [ ] Package includes revision, project identity, document index, country-pack label (S7)
+- [ ] Rule-pack changes do not modify old calculations (S6)
+- [ ] Every final issue requires authorised sign-off (S8)

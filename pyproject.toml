@@ -1,0 +1,71 @@
+[project]
+name = "azra-solarops"
+version = "0.1.0"
+description = "Azra SolarOps: multi-tenant Solar PV and BESS engineering workflow platform (India and US)."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.8",
+  "pydantic-settings>=2.7",
+  "sqlalchemy>=2.0.30",
+  "psycopg[binary]>=3.2",
+  "alembic>=1.13",
+  "redis>=5.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=5.0",
+  "httpx2",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# Modular monolith: one deployable Python distribution, separate domain packages.
+packages = [
+  "apps/api/azra_api",
+  "services/calculation_engine",
+  "services/rules_engine",
+  "services/document_engine",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["apps/api", "services"]
+extend-exclude = ["apps/web"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "BLE", "UP", "S", "N", "SIM", "RUF", "C4", "PT", "DTZ"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"apps/api/tests/**" = ["S101"]
+"tests/**" = ["S101"]
+"migrations/**" = ["N999"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = ["apps/api", "services"]
+explicit_package_bases = true
+packages = ["azra_api", "calculation_engine", "rules_engine", "document_engine"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["apps/api/tests", "tests/unit", "tests/integration"]
+pythonpath = ["apps/api", "services"]
+addopts = "-ra --strict-markers -m 'not integration'"
+markers = [
+  "integration: needs real PostgreSQL and Redis (run with docker compose or CI services)",
+]
+filterwarnings = ["error"]
