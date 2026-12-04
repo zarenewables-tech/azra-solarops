@@ -34,7 +34,9 @@ export type Permission =
   | "equipment.manage"
   | "equipment.verify"
   | "design.read"
-  | "design.edit";
+  | "design.edit"
+  | "calculations.read"
+  | "calculations.run";
 
 export interface Organization {
   id: string;

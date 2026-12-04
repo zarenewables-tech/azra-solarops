@@ -136,10 +136,57 @@ class Warning(BaseModel):
     message: str
 
 
+class StringIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    inverter_snapshot_id: uuid.UUID
+    module_snapshot_id: uuid.UUID
+    mppt_number: Annotated[int, Field(ge=1, le=1000)]
+    modules_per_string: Annotated[int, Field(ge=1, le=1000)]
+    parallel_string_count: Annotated[int, Field(ge=1, le=1000)] = 1
+    orientation_group: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | None
+    ) = None
+    tilt_degrees: Annotated[Decimal, Field(ge=0, le=90, max_digits=5, decimal_places=2)] | None = (
+        None
+    )
+    notes: Text500 | None = None
+
+
+class StringUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mppt_number: Annotated[int, Field(ge=1, le=1000)] | None = None
+    modules_per_string: Annotated[int, Field(ge=1, le=1000)] | None = None
+    parallel_string_count: Annotated[int, Field(ge=1, le=1000)] | None = None
+    orientation_group: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | None
+    ) = None
+    tilt_degrees: Annotated[Decimal, Field(ge=0, le=90, max_digits=5, decimal_places=2)] | None = (
+        None
+    )
+    notes: Text500 | None = None
+
+
+class StringOut(BaseModel):
+    id: uuid.UUID
+    inverter_snapshot_id: uuid.UUID
+    inverter_label: str
+    module_snapshot_id: uuid.UUID
+    module_label: str
+    mppt_number: int
+    modules_per_string: int
+    parallel_string_count: int
+    orientation_group: str | None
+    tilt_degrees: Decimal | None
+    notes: str | None
+
+
 class RevisionOut(RevisionSummary):
     editable: bool
     configuration: PvConfigurationOut
     equipment: list[SnapshotOut]
+    strings: list[StringOut]
     warnings: list[Warning]
 
 

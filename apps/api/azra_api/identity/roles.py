@@ -45,6 +45,8 @@ class Permission(StrEnum):
     EQUIPMENT_VERIFY = "equipment.verify"
     DESIGN_READ = "design.read"
     DESIGN_EDIT = "design.edit"
+    CALCULATIONS_READ = "calculations.read"
+    CALCULATIONS_RUN = "calculations.run"
 
 
 ROLE_LABELS: dict[Role, str] = {
@@ -118,6 +120,10 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
     | {Role.DESIGN_ENGINEER, Role.QA_CHECKER, Role.APPROVING_ENGINEER},
     Permission.DESIGN_READ: INTERNAL_ROLES,
     Permission.DESIGN_EDIT: _ADMINS | {Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER},
+    Permission.CALCULATIONS_READ: INTERNAL_ROLES,
+    # Running a calculation records a result; it never approves anything.
+    Permission.CALCULATIONS_RUN: _ADMINS
+    | {Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER, Role.QA_CHECKER, Role.APPROVING_ENGINEER},
 }
 
 

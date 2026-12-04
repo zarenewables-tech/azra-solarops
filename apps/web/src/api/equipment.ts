@@ -218,10 +218,33 @@ export interface DesignWarning {
   message: string;
 }
 
+export interface PvString {
+  id: string;
+  inverter_snapshot_id: string;
+  inverter_label: string;
+  module_snapshot_id: string;
+  module_label: string;
+  mppt_number: number;
+  modules_per_string: number;
+  parallel_string_count: number;
+  orientation_group: string | null;
+  tilt_degrees: string | null;
+  notes: string | null;
+}
+
+export interface StringInput {
+  inverter_snapshot_id: string;
+  module_snapshot_id: string;
+  mppt_number: number;
+  modules_per_string: number;
+  parallel_string_count: number;
+}
+
 export interface Revision extends RevisionSummary {
   editable: boolean;
   configuration: PvConfiguration;
   equipment: Snapshot[];
+  strings: PvString[];
   warnings: DesignWarning[];
 }
 
@@ -282,7 +305,115 @@ export const designApi = {
     apiPost<Revision>(`${rev(orgId, projectId)}/${id}/equipment/manual`, body),
   removeEquipment: (orgId: string, projectId: string, id: string, snapshotId: string) =>
     apiDelete(`${rev(orgId, projectId)}/${id}/equipment/${snapshotId}`),
+  addString: (orgId: string, projectId: string, id: string, body: StringInput) =>
+    apiPost<Revision>(`${rev(orgId, projectId)}/${id}/strings`, body),
+  removeString: (orgId: string, projectId: string, id: string, stringId: string) =>
+    apiDelete(`${rev(orgId, projectId)}/${id}/strings/${stringId}`),
   compare: async (orgId: string, projectId: string, base: string, target: string) =>
     (await apiGet<RevisionComparison>(`${rev(orgId, projectId)}/compare${query({ base, target })}`))
       .data,
+};
+
+// ---- calculations -------------------------------------------------------------------------
+
+export type CheckStatus = "PASS" | "FAIL" | "WARNING" | "NOT CHECKED" | "NOT APPLICABLE";
+
+export interface CalcValue {
+  key: string;
+  label: string;
+  value: string | null;
+  unit: string;
+  scope: string;
+  formula: string;
+  missing: string[];
+}
+
+export interface CalcCheck {
+  key: string;
+  label: string;
+  scope: string;
+  status: CheckStatus;
+  explanation: string;
+  value: string | null;
+  limit: string | null;
+  unit: string;
+  missing: string[];
+  rule_ids: string[];
+}
+
+export interface CalcOutput {
+  module_key: string;
+  calculation_version: string;
+  values: CalcValue[];
+  checks: CalcCheck[];
+  warnings: string[];
+  unresolved_inputs: string[];
+}
+
+export interface RunSummary {
+  id: string;
+  design_revision_id: string;
+  revision_code: string;
+  module_key: string;
+  calculation_version: string;
+  engine_version: string;
+  git_commit: string;
+  status: "completed" | "failed";
+  status_counts: Record<string, number>;
+  jurisdiction_status: string;
+  worksheet_label: string;
+  rule_pack_id: string | null;
+  rule_pack_version: string | null;
+  input_sha256: string;
+  inputs_changed_since: boolean;
+  created_by: PersonRef | null;
+  created_at: string;
+}
+
+export interface ProvenanceItem {
+  ref: string;
+  label: string;
+  equipment_type: EquipmentType;
+  source_type: EquipmentSource;
+  verified_status: VerificationStatus;
+  catalogue_model_id: string | null;
+  datasheet_revision: string;
+  datasheet_file_id: string | null;
+}
+
+export interface RunDetail extends RunSummary {
+  input_snapshot: Record<string, unknown>;
+  provenance: {
+    revision_code: string;
+    temperatures: { source: string | null };
+    equipment: ProvenanceItem[];
+    rule_pack: null | Record<string, unknown>;
+  };
+  output: CalcOutput | null;
+  warnings: string[];
+  errors: string[];
+}
+
+export interface ReproduceResult {
+  run_id: string;
+  reproduced: boolean;
+  calculation_version_at_run: string;
+  calculation_version_now: string;
+  engine_version_at_run: string;
+  engine_version_now: string;
+  differences: string[];
+}
+
+const calc = (orgId: string, projectId: string, revisionId: string) =>
+  `${rev(orgId, projectId)}/${revisionId}/calculations`;
+
+export const calculationsApi = {
+  list: async (orgId: string, projectId: string, revisionId: string) =>
+    (await apiGet<RunSummary[]>(calc(orgId, projectId, revisionId))).data,
+  get: async (orgId: string, projectId: string, revisionId: string, runId: string) =>
+    (await apiGet<RunDetail>(`${calc(orgId, projectId, revisionId)}/${runId}`)).data,
+  runPvStrings: (orgId: string, projectId: string, revisionId: string) =>
+    apiPost<RunDetail>(`${calc(orgId, projectId, revisionId)}/pv-strings`),
+  reproduce: (orgId: string, projectId: string, revisionId: string, runId: string) =>
+    apiPost<ReproduceResult>(`${calc(orgId, projectId, revisionId)}/${runId}/reproduce`),
 };

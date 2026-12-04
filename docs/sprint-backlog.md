@@ -58,12 +58,13 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 ## Sprint 4 — Calculation engine foundations
 
-- [ ] Unit conversion library (value + unit, SI internally; m/ft, mm²/AWG, °C/°F, kW/kVA)
-- [ ] Typed calculation input/output schemas; PASS/FAIL/WARNING/NOT CHECKED/NOT APPLICABLE
-- [ ] Temperature-corrected Voc/Vmp; string sizing and MPPT checks (blueprint 11)
-- [ ] DC/AC ratio and inverter capacity checks
-- [ ] calculation_runs persistence and reproducibility
-- [ ] Golden-case harness (cases supplied and signed off by Azra)
+- [x] Unit conversion library (value + unit, SI internally; m/ft, mm²/kcmil/AWG, °C/°F, W/kW, VA/kVA, Wh/kWh)
+- [x] Typed calculation input/output schemas; PASS/FAIL/WARNING/NOT CHECKED/NOT APPLICABLE
+- [x] Temperature-corrected Voc/Vmp; string sizing and MPPT voltage checks (blueprint 11)
+- [x] DC/AC ratio and inverter capacity checks (ratio limit NOT CHECKED until a rule pack exists)
+- [x] calculation_runs persistence (append-only) and reproducibility check
+- [x] Golden-case harness and template
+- [ ] **Blocked on Azra:** first signed golden cases (needed for the done-criterion)
 
 **Done when:** Azra reviewers approve the first golden cases and results reproduce exactly within agreed tolerances.
 

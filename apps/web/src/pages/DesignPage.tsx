@@ -33,6 +33,7 @@ import {
   TextField,
 } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
+import { CalculationPanel, StringLayout } from "./CalculationPanel";
 import { VerificationBadge } from "./EquipmentPage";
 
 const UNVERIFIED_LABEL = "Engineering worksheet — jurisdiction compliance not verified";
@@ -626,6 +627,8 @@ export function DesignPage() {
     if (r) qc.setQueryData(["design-revision", orgId, projectId, r.id], r);
     await qc.invalidateQueries({ queryKey: ["design-revisions", orgId, projectId] });
     await qc.invalidateQueries({ queryKey: ["design-compare", orgId, projectId] });
+    // Stored runs may now be out of date ("inputs changed since calculation").
+    await qc.invalidateQueries({ queryKey: ["calculations", orgId, projectId] });
   };
 
   if (project.isPending || revisions.isPending) {
@@ -782,6 +785,18 @@ export function DesignPage() {
                   void refresh(r);
                 }}
               />
+              <StringLayout
+                orgId={orgId}
+                projectId={projectId}
+                revision={revision.data}
+                canEdit={canEdit}
+                onChanged={(r) => {
+                  void refresh(r);
+                }}
+              />
+              {can("calculations.read") ? (
+                <CalculationPanel orgId={orgId} projectId={projectId} revision={revision.data} />
+              ) : null}
             </div>
           )}
 

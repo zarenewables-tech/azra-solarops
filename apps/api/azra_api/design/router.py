@@ -18,6 +18,8 @@ from azra_api.design.schemas import (
     SnapshotFromCatalogue,
     SnapshotManual,
     SnapshotUpdate,
+    StringIn,
+    StringUpdate,
 )
 from azra_api.identity.deps import DbSession, OrgContext, require_permission
 from azra_api.identity.roles import Permission
@@ -167,6 +169,68 @@ def remove_equipment(
     snap = service.get_snapshot_or_404(db, rev, snapshot_id)
     service.remove_snapshot(
         db, project=project, rev=rev, actor=ctx.user, snap=snap, ip=client_ip(request)
+    )
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---- string layout ------------------------------------------------------------------------
+
+
+@router.post(
+    "/{revision_id}/strings", response_model=RevisionOut, status_code=status.HTTP_201_CREATED
+)
+def add_string(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    body: StringIn,
+    request: Request,
+    ctx: CanEdit,
+    db: DbSession,
+) -> RevisionOut:
+    project = get_project_or_404(db, ctx.organization.id, project_id)
+    rev = service.get_revision_or_404(db, project, revision_id, for_edit=True)
+    service.add_string(
+        db, project=project, rev=rev, actor=ctx.user, body=body, ip=client_ip(request)
+    )
+    db.commit()
+    return service.detail(db, project, rev)
+
+
+@router.patch("/{revision_id}/strings/{string_id}", response_model=RevisionOut)
+def update_string(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    string_id: uuid.UUID,
+    body: StringUpdate,
+    request: Request,
+    ctx: CanEdit,
+    db: DbSession,
+) -> RevisionOut:
+    project = get_project_or_404(db, ctx.organization.id, project_id)
+    rev = service.get_revision_or_404(db, project, revision_id, for_edit=True)
+    row = service.get_string_or_404(db, rev, string_id)
+    service.update_string(
+        db, project=project, rev=rev, actor=ctx.user, row=row, body=body, ip=client_ip(request)
+    )
+    db.commit()
+    return service.detail(db, project, rev)
+
+
+@router.delete("/{revision_id}/strings/{string_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_string(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    string_id: uuid.UUID,
+    request: Request,
+    ctx: CanEdit,
+    db: DbSession,
+) -> Response:
+    project = get_project_or_404(db, ctx.organization.id, project_id)
+    rev = service.get_revision_or_404(db, project, revision_id, for_edit=True)
+    row = service.get_string_or_404(db, rev, string_id)
+    service.remove_string(
+        db, project=project, rev=rev, actor=ctx.user, row=row, ip=client_ip(request)
     )
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
