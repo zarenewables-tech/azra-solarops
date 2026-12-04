@@ -179,6 +179,8 @@ Details: [ADR 0002](docs/architecture/decisions/0002-authentication-sessions-and
   by your engineers from a named source document, kept separately for India and the US. The
   software ships no cable data. A table is unverified (results WARNING at best) until an engineer
   checks it against the attached source; verifying locks it, and corrections are made on a copy.
+  Several tables can be imported at once from a JSON file ("Import from file"); they arrive
+  unverified.
 - **Cable runs** per design revision: circuit, length, design current and its basis, voltage,
   power factor, table and size, derating factors (each with its source), voltage-drop limit (with
   its source) and the optional short-circuit inputs.

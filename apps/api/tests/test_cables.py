@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from typing import Any
 
@@ -323,3 +324,67 @@ def test_cable_permissions_and_isolation(harness: ApiHarness) -> None:
     r0 = other.post(base, json={"revision_reason": "x", "change_source": "initial"}).json()
     stolen = other.post(f"{base}/{r0['id']}/cable-runs", json=run_body(table))
     assert stolen.status_code == 422
+
+
+def _import_file(*names: str, rows: list[dict[str, Any]] | None = None) -> bytes:
+
+    return json.dumps(
+        {
+            "format": "azra-cable-tables/1",
+            "tables": [{**TABLE, "name": n, "rows": ROWS if rows is None else rows} for n in names],
+        }
+    ).encode()
+
+
+def test_import_tables_from_file(harness: ApiHarness) -> None:
+    s = setup(harness)
+    api: Api = s["owner"]
+    url = f"{s['tables']}/import"
+    r = api.upload_files(
+        url,
+        {
+            "tables_file": ("t.json", _import_file("Imp A", "Imp B"), "application/json"),
+            "source": ("src.pdf", PDF_BYTES, "application/pdf"),
+        },
+    )
+    assert r.status_code == 201, r.text
+    created = r.json()["created"]
+    assert [t["name"] for t in created] == ["Imp A", "Imp B"]
+    assert all(t["verification_status"] == "unverified" for t in created)
+    assert all(t["row_count"] == 2 for t in created)
+    detail = api.get(f"{s['tables']}/{created[0]['id']}").json()
+    assert detail["source_file_id"] == r.json()["source_file_id"]
+    # Imported tables can be verified only by a person; the source is already attached.
+    v = api.post(f"{s['tables']}/{created[0]['id']}/verification", json={"decision": "verified"})
+    assert v.status_code == 200
+
+    # A repeated name rolls the whole import back.
+    dup = api.upload_files(
+        url, {"tables_file": ("t.json", _import_file("Imp C", "Imp A"), "application/json")}
+    )
+    assert dup.status_code == 409
+    names = [t["name"] for t in api.get(s["tables"]).json()]
+    assert "Imp C" not in names
+    bad = api.upload_files(
+        url,
+        {
+            "tables_file": (
+                "t.json",
+                _import_file("Imp D", rows=[{"size_label": "x"}]),
+                "application/json",
+            )
+        },
+    )
+    assert bad.status_code == 422
+    assert "not valid" in bad.json()["detail"]
+    junk = api.upload_files(url, {"tables_file": ("t.json", b"not json", "application/json")})
+    assert junk.status_code == 422
+
+    cad, _ = harness.invite_and_join(api, s["org"], "cad2@cables.example.com", "cad_designer")
+    viewer, _ = harness.invite_and_join(api, s["org"], "v2@cables.example.com", "client_viewer")
+    ok = cad.upload_files(url, {"tables_file": ("t.json", _import_file("Cad"), "application/json")})
+    assert ok.status_code == 201
+    no = viewer.upload_files(
+        url, {"tables_file": ("t.json", _import_file("V"), "application/json")}
+    )
+    assert no.status_code == 403

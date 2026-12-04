@@ -125,6 +125,75 @@ function NewTableForm({ orgId, onCreated }: { orgId: string; onCreated: (t: Cabl
   );
 }
 
+function ImportForm({ orgId, onImported }: { orgId: string; onImported: () => void }) {
+  const [tablesFile, setTablesFile] = useState<File | null>(null);
+  const [source, setSource] = useState<File | null>(null);
+  const run = useMutation({
+    mutationFn: () => {
+      if (!tablesFile) throw new Error("Choose the tables file.");
+      return cableTablesApi.importFile(orgId, tablesFile, source);
+    },
+    onSuccess: onImported,
+  });
+  return (
+    <form
+      className="space-y-3 rounded-md border border-slate-200 p-3"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        run.mutate();
+      }}
+    >
+      <h3 className="text-sm font-semibold">Import tables from a file</h3>
+      <p className="text-xs text-slate-600">
+        Loads several tables at once from an Azra cable-tables file (.json). Every imported table
+        starts unverified; an engineer must still check each one against the source document before
+        verifying it. Attach the source document to link it to every imported table.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-slate-700" htmlFor="import-tables">
+            Tables file (.json)
+          </label>
+          <input
+            id="import-tables"
+            type="file"
+            accept="application/json,.json"
+            className="text-sm"
+            onChange={(e) => {
+              setTablesFile(e.target.files?.[0] ?? null);
+            }}
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-slate-700" htmlFor="import-source">
+            Source document (optional)
+          </label>
+          <input
+            id="import-source"
+            type="file"
+            accept="application/pdf,image/png,image/jpeg"
+            className="text-sm"
+            onChange={(e) => {
+              setSource(e.target.files?.[0] ?? null);
+            }}
+          />
+        </div>
+      </div>
+      {run.isError ? <Alert tone="error">{errorText(run.error)}</Alert> : null}
+      {run.data ? (
+        <Alert tone="success">
+          Imported {run.data.created.length} table{run.data.created.length === 1 ? "" : "s"}, all
+          unverified.
+        </Alert>
+      ) : null}
+      <Button type="submit" busy={run.isPending} disabled={!tablesFile}>
+        Import
+      </Button>
+    </form>
+  );
+}
+
 type AreaMode = "mm2" | "awg" | "kcmil";
 
 function AddRowForm({
@@ -344,6 +413,12 @@ function TableDetail({
             </div>
           ) : null}
         </dl>
+        {t.notes ? (
+          <div className="text-sm">
+            <p className="font-semibold">Notes</p>
+            <p className="whitespace-pre-line text-slate-700">{t.notes}</p>
+          </div>
+        ) : null}
         {t.warnings.length > 0 ? (
           <Alert tone="warning">
             <ul className="ml-4 list-disc">
@@ -522,6 +597,7 @@ export function CableTablesPage() {
   const [archived, setArchived] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const tables = useQuery({
     queryKey: ["cable-tables", orgId, country || "all", archived],
     queryFn: () =>
@@ -542,19 +618,37 @@ export function CableTablesPage() {
       <Card
         title="Tables"
         actions={
-          can("equipment.manage") && !creating ? (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setCreating(true);
-              }}
-            >
-              New cable table
-            </Button>
+          can("equipment.manage") && !creating && !importing ? (
+            <span className="flex gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setImporting(true);
+                }}
+              >
+                Import from file
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setCreating(true);
+                }}
+              >
+                New cable table
+              </Button>
+            </span>
           ) : null
         }
       >
         <div className="space-y-4">
+          {importing ? (
+            <ImportForm
+              orgId={orgId}
+              onImported={() => {
+                void qc.invalidateQueries({ queryKey: ["cable-tables", orgId] });
+              }}
+            />
+          ) : null}
           {creating ? (
             <NewTableForm
               orgId={orgId}
