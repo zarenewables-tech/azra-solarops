@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from azra_api.cables.schemas import CableRunOut
 from azra_api.design.models import ChangeSource, EquipmentSource, RevisionStatus
 from azra_api.equipment.models import EquipmentType, VerificationStatus
 from azra_api.projects.models import ServicePhase
@@ -187,6 +188,7 @@ class RevisionOut(RevisionSummary):
     configuration: PvConfigurationOut
     equipment: list[SnapshotOut]
     strings: list[StringOut]
+    cable_runs: list[CableRunOut]
     warnings: list[Warning]
 
 

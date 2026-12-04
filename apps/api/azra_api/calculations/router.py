@@ -6,6 +6,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
+from sqlalchemy.orm import Session
 
 from azra_api.audit import service as audit
 from azra_api.calculations import service
@@ -35,6 +36,31 @@ def list_runs(
     return service.summaries(db, rev)
 
 
+def _run(
+    module_key: str,
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    request: Request,
+    ctx: OrgContext,
+    db: Session,
+    git_commit: str,
+) -> RunDetail:
+    project = get_project_or_404(db, ctx.organization.id, project_id)
+    # Same lock as edits, so the inputs cannot change while they are read.
+    rev = design.get_revision_or_404(db, project, revision_id, for_edit=True)
+    run = service.run_module(
+        db,
+        module_key=module_key,
+        project=project,
+        rev=rev,
+        actor=ctx.user,
+        git_commit=git_commit,
+        ip=client_ip(request),
+    )
+    db.commit()
+    return service.detail(db, rev, run)
+
+
 @router.post("/pv-strings", response_model=RunDetail, status_code=status.HTTP_201_CREATED)
 def run_pv_strings(
     project_id: uuid.UUID,
@@ -44,19 +70,19 @@ def run_pv_strings(
     db: DbSession,
     settings: AppSettings,
 ) -> RunDetail:
-    project = get_project_or_404(db, ctx.organization.id, project_id)
-    # Same lock as edits, so the inputs cannot change while they are read.
-    rev = design.get_revision_or_404(db, project, revision_id, for_edit=True)
-    run = service.run_pv_strings(
-        db,
-        project=project,
-        rev=rev,
-        actor=ctx.user,
-        git_commit=settings.git_commit,
-        ip=client_ip(request),
-    )
-    db.commit()
-    return service.detail(db, rev, run)
+    return _run(service.PV_STRINGS, project_id, revision_id, request, ctx, db, settings.git_commit)
+
+
+@router.post("/cables", response_model=RunDetail, status_code=status.HTTP_201_CREATED)
+def run_cables(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    request: Request,
+    ctx: CanRun,
+    db: DbSession,
+    settings: AppSettings,
+) -> RunDetail:
+    return _run(service.CABLES, project_id, revision_id, request, ctx, db, settings.git_commit)
 
 
 @router.get("/{run_id}", response_model=RunDetail)

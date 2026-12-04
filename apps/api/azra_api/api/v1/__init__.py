@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from azra_api.api.v1 import auth, health, invitations, organizations
+from azra_api.cables import router as cables
 from azra_api.calculations import router as calculations
 from azra_api.clients import router as clients
 from azra_api.design import router as design
@@ -19,5 +20,7 @@ router.include_router(clients.router)
 router.include_router(projects.router)
 router.include_router(files.router)
 router.include_router(equipment.router)
+router.include_router(cables.tables_router)
 router.include_router(design.router)
+router.include_router(cables.runs_router)
 router.include_router(calculations.router)

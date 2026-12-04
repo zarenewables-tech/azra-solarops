@@ -2,6 +2,7 @@ import { Link, Route, Routes } from "react-router";
 
 import { AppLayout } from "./pages/AppLayout";
 import { AuditPage } from "./pages/AuditPage";
+import { CableTablesPage } from "./pages/CableTablesPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DesignPage } from "./pages/DesignPage";
@@ -44,6 +45,7 @@ export function App() {
         <Route path="projects/:projectId/design" element={<DesignPage />} />
         <Route path="clients" element={<ClientsPage />} />
         <Route path="equipment" element={<EquipmentPage />} />
+        <Route path="equipment/cable-tables" element={<CableTablesPage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="audit" element={<AuditPage />} />

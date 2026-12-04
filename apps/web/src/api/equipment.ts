@@ -240,11 +240,73 @@ export interface StringInput {
   parallel_string_count: number;
 }
 
+export type CircuitPhase = "dc" | "single_phase" | "three_phase";
+export type CircuitKind =
+  "dc_string" | "dc_feeder" | "bess_dc" | "ac_inverter_output" | "ac_feeder" | "other";
+
+export interface DeratingFactor {
+  name: string;
+  factor: string;
+  source: string;
+}
+
+export interface CableRun {
+  id: string;
+  tag: string;
+  circuit_kind: CircuitKind;
+  phase: CircuitPhase;
+  from_label: string;
+  to_label: string;
+  one_way_length_m: string | null;
+  design_current_a: string | null;
+  design_current_basis: string;
+  nominal_voltage_v: string | null;
+  power_factor: string | null;
+  cable_table_id: string | null;
+  cable_table_name: string | null;
+  cable_table_status: VerificationStatus | null;
+  cable_table_row_id: string | null;
+  size_label: string | null;
+  derating_factors: DeratingFactor[];
+  voltage_drop_limit_pct: string | null;
+  voltage_drop_limit_source: string | null;
+  fault_current_a: string | null;
+  clearing_time_s: string | null;
+  k_value: string | null;
+  k_source: string | null;
+  notes: string | null;
+}
+
+/** Body of POST/PUT cable-runs: every optional number is a decimal string or null. */
+export interface CableRunInput {
+  tag: string;
+  circuit_kind: CircuitKind;
+  phase: CircuitPhase;
+  from_label: string;
+  to_label: string;
+  one_way_length_m: string | null;
+  design_current_a: string | null;
+  design_current_basis: string;
+  nominal_voltage_v: string | null;
+  power_factor: string | null;
+  cable_table_id: string | null;
+  cable_table_row_id: string | null;
+  derating_factors: DeratingFactor[];
+  voltage_drop_limit_pct: string | null;
+  voltage_drop_limit_source: string | null;
+  fault_current_a: string | null;
+  clearing_time_s: string | null;
+  k_value: string | null;
+  k_source: string | null;
+  notes: string | null;
+}
+
 export interface Revision extends RevisionSummary {
   editable: boolean;
   configuration: PvConfiguration;
   equipment: Snapshot[];
   strings: PvString[];
+  cable_runs: CableRun[];
   warnings: DesignWarning[];
 }
 
@@ -309,6 +371,17 @@ export const designApi = {
     apiPost<Revision>(`${rev(orgId, projectId)}/${id}/strings`, body),
   removeString: (orgId: string, projectId: string, id: string, stringId: string) =>
     apiDelete(`${rev(orgId, projectId)}/${id}/strings/${stringId}`),
+  addCableRun: (orgId: string, projectId: string, id: string, body: CableRunInput) =>
+    apiPost<Revision>(`${rev(orgId, projectId)}/${id}/cable-runs`, body),
+  saveCableRun: (
+    orgId: string,
+    projectId: string,
+    id: string,
+    cableRunId: string,
+    body: CableRunInput,
+  ) => apiPut<Revision>(`${rev(orgId, projectId)}/${id}/cable-runs/${cableRunId}`, body),
+  removeCableRun: (orgId: string, projectId: string, id: string, cableRunId: string) =>
+    apiDelete(`${rev(orgId, projectId)}/${id}/cable-runs/${cableRunId}`),
   compare: async (orgId: string, projectId: string, base: string, target: string) =>
     (await apiGet<RevisionComparison>(`${rev(orgId, projectId)}/compare${query({ base, target })}`))
       .data,
@@ -381,12 +454,35 @@ export interface ProvenanceItem {
   datasheet_file_id: string | null;
 }
 
+export interface CableTableProvenance {
+  ref: string;
+  name: string;
+  country_code: string;
+  source_reference: string;
+  source_file_id: string | null;
+  verification_status: VerificationStatus;
+  ampacity_basis: string;
+  resistance_basis: string;
+}
+
 export interface RunDetail extends RunSummary {
   input_snapshot: Record<string, unknown>;
+  /** PV string runs carry temperatures/equipment; cable runs carry cable_tables/cable_runs. */
   provenance: {
     revision_code: string;
-    temperatures: { source: string | null };
-    equipment: ProvenanceItem[];
+    temperatures?: { source: string | null };
+    equipment?: ProvenanceItem[];
+    cable_tables?: CableTableProvenance[];
+    cable_runs?: Record<
+      string,
+      {
+        id: string;
+        circuit_kind: CircuitKind;
+        from: string;
+        to: string;
+        design_current_basis: string;
+      }
+    >;
     rule_pack: null | Record<string, unknown>;
   };
   output: CalcOutput | null;
@@ -404,6 +500,9 @@ export interface ReproduceResult {
   differences: string[];
 }
 
+export type CalcModule = "pv_strings" | "cables";
+const CALC_PATHS: Record<CalcModule, string> = { pv_strings: "pv-strings", cables: "cables" };
+
 const calc = (orgId: string, projectId: string, revisionId: string) =>
   `${rev(orgId, projectId)}/${revisionId}/calculations`;
 
@@ -412,8 +511,105 @@ export const calculationsApi = {
     (await apiGet<RunSummary[]>(calc(orgId, projectId, revisionId))).data,
   get: async (orgId: string, projectId: string, revisionId: string, runId: string) =>
     (await apiGet<RunDetail>(`${calc(orgId, projectId, revisionId)}/${runId}`)).data,
-  runPvStrings: (orgId: string, projectId: string, revisionId: string) =>
-    apiPost<RunDetail>(`${calc(orgId, projectId, revisionId)}/pv-strings`),
+  run: (orgId: string, projectId: string, revisionId: string, module: CalcModule) =>
+    apiPost<RunDetail>(`${calc(orgId, projectId, revisionId)}/${CALC_PATHS[module]}`),
   reproduce: (orgId: string, projectId: string, revisionId: string, runId: string) =>
     apiPost<ReproduceResult>(`${calc(orgId, projectId, revisionId)}/${runId}/reproduce`),
+};
+
+// ---- cable tables -------------------------------------------------------------------------
+
+export type ConductorMaterial = "copper" | "aluminium";
+
+export interface CableTableSummary {
+  id: string;
+  name: string;
+  country_code: "IN" | "US";
+  source_reference: string;
+  conductor_material: ConductorMaterial;
+  insulation: string;
+  conductor_temp_rating_c: string | null;
+  installation_method: string;
+  verification_status: VerificationStatus;
+  row_count: number;
+  archived: boolean;
+}
+
+export interface CableTableRow {
+  id: string;
+  size_label: string;
+  area_mm2: string;
+  base_ampacity_a: string | null;
+  resistance_ohm_per_km: string | null;
+  reactance_ohm_per_km: string | null;
+}
+
+export interface CableTable extends CableTableSummary {
+  ampacity_basis: string;
+  resistance_basis: string;
+  notes: string | null;
+  source_file_id: string | null;
+  source_filename: string | null;
+  verification_note: string | null;
+  verified_by: PersonRef | null;
+  verified_at: string | null;
+  copied_from_id: string | null;
+  editable: boolean;
+  rows: CableTableRow[];
+  warnings: string[];
+  created_by: PersonRef | null;
+  created_at: string;
+}
+
+export interface CableTableInput {
+  name: string;
+  country_code: "IN" | "US";
+  source_reference: string;
+  conductor_material: ConductorMaterial;
+  insulation: string;
+  conductor_temp_rating_c: string | null;
+  installation_method: string;
+  ampacity_basis: string;
+  resistance_basis: string;
+}
+
+export interface CableRowInput {
+  size_label: string;
+  area_mm2?: string | null;
+  awg?: string | null;
+  kcmil?: string | null;
+  base_ampacity_a: string | null;
+  resistance_ohm_per_km: string | null;
+  reactance_ohm_per_km: string | null;
+}
+
+const ct = (orgId: string) => `${eq(orgId)}/cable-tables`;
+
+export const cableTablesApi = {
+  list: async (
+    orgId: string,
+    filters: { country?: "IN" | "US" | undefined; include_archived?: boolean } = {},
+  ) =>
+    (
+      await apiGet<CableTableSummary[]>(
+        `${ct(orgId)}${query({ country: filters.country, include_archived: filters.include_archived })}`,
+      )
+    ).data,
+  get: async (orgId: string, id: string) => (await apiGet<CableTable>(`${ct(orgId)}/${id}`)).data,
+  create: (orgId: string, body: CableTableInput) => apiPost<CableTable>(ct(orgId), body),
+  update: (orgId: string, id: string, body: Record<string, unknown>) =>
+    apiPatch<CableTable>(`${ct(orgId)}/${id}`, body),
+  copy: (orgId: string, id: string, name: string) =>
+    apiPost<CableTable>(`${ct(orgId)}/${id}/copy`, { name }),
+  addRow: (orgId: string, id: string, body: CableRowInput) =>
+    apiPost<CableTable>(`${ct(orgId)}/${id}/rows`, body),
+  removeRow: (orgId: string, id: string, rowId: string) =>
+    apiDelete(`${ct(orgId)}/${id}/rows/${rowId}`),
+  uploadSource: (orgId: string, id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiUpload<CableTable>(`${ct(orgId)}/${id}/source`, form);
+  },
+  verify: (orgId: string, id: string, decision: "verified" | "rejected", note?: string) =>
+    apiPost<CableTable>(`${ct(orgId)}/${id}/verification`, { decision, note: note || null }),
 };

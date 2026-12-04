@@ -33,6 +33,7 @@ import {
   TextField,
 } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
+import { CableRuns } from "./CableRuns";
 import { CalculationPanel, StringLayout } from "./CalculationPanel";
 import { VerificationBadge } from "./EquipmentPage";
 
@@ -796,6 +797,24 @@ export function DesignPage() {
               />
               {can("calculations.read") ? (
                 <CalculationPanel orgId={orgId} projectId={projectId} revision={revision.data} />
+              ) : null}
+              <CableRuns
+                orgId={orgId}
+                projectId={projectId}
+                revision={revision.data}
+                countryCode={p.country_code}
+                canEdit={canEdit}
+                onChanged={(r) => {
+                  void refresh(r);
+                }}
+              />
+              {can("calculations.read") ? (
+                <CalculationPanel
+                  orgId={orgId}
+                  projectId={projectId}
+                  revision={revision.data}
+                  module="cables"
+                />
               ) : null}
             </div>
           )}

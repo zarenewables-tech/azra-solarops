@@ -5,6 +5,7 @@ import {
   calculationsApi,
   designApi,
   type CalcCheck,
+  type CalcModule,
   type CheckStatus,
   type Revision,
   type RunDetail,
@@ -40,6 +41,7 @@ function scopeLabel(scope: string): string {
     string: "String group",
     mppt: "MPPT",
     inverter: "Inverter",
+    cable: "Cable run",
   };
   return `${names[kind] ?? kind}: ${rest}`;
 }
@@ -396,22 +398,55 @@ function RunView({
 
       <section>
         <h3 className="mb-2 text-base font-semibold">Input sources</h3>
-        <p className="mb-2 text-sm text-slate-600">
-          Design temperatures from: {run.provenance.temperatures.source ?? "not entered"}
-        </p>
-        <ul className="divide-y divide-slate-100 text-sm">
-          {run.provenance.equipment.map((e) => (
-            <li key={e.ref} className="flex flex-wrap items-center gap-2 py-1">
-              <span className="font-medium">{e.label}</span>
-              <span className="text-slate-500">
-                {EQUIPMENT_TYPE_LABELS[e.equipment_type]} · {SOURCE_LABELS[e.source_type]}
-                {e.datasheet_revision ? ` · datasheet rev ${e.datasheet_revision}` : ""}
-                {e.datasheet_file_id ? "" : " · no datasheet"}
-              </span>
-              <VerificationBadge status={e.verified_status} />
-            </li>
-          ))}
-        </ul>
+        {run.provenance.temperatures ? (
+          <p className="mb-2 text-sm text-slate-600">
+            Design temperatures from: {run.provenance.temperatures.source ?? "not entered"}
+          </p>
+        ) : null}
+        {run.provenance.equipment ? (
+          <ul className="divide-y divide-slate-100 text-sm">
+            {run.provenance.equipment.map((e) => (
+              <li key={e.ref} className="flex flex-wrap items-center gap-2 py-1">
+                <span className="font-medium">{e.label}</span>
+                <span className="text-slate-500">
+                  {EQUIPMENT_TYPE_LABELS[e.equipment_type]} · {SOURCE_LABELS[e.source_type]}
+                  {e.datasheet_revision ? ` · datasheet rev ${e.datasheet_revision}` : ""}
+                  {e.datasheet_file_id ? "" : " · no datasheet"}
+                </span>
+                <VerificationBadge status={e.verified_status} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {run.provenance.cable_tables ? (
+          run.provenance.cable_tables.length === 0 ? (
+            <p className="text-sm text-slate-600">No cable table was used.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {run.provenance.cable_tables.map((t) => (
+                <li key={t.ref} className="flex flex-wrap items-center gap-2 py-1">
+                  <span className="font-medium">{t.name}</span>
+                  <span className="text-slate-500">
+                    {t.country_code} · {t.source_reference}
+                    {t.source_file_id ? "" : " · no source document"}
+                  </span>
+                  <VerificationBadge status={t.verification_status} />
+                </li>
+              ))}
+            </ul>
+          )
+        ) : null}
+        {run.provenance.cable_runs && Object.keys(run.provenance.cable_runs).length > 0 ? (
+          <ul className="mt-2 text-sm text-slate-600">
+            {Object.entries(run.provenance.cable_runs).map(([tag, c]) => (
+              <li key={tag}>
+                <span className="font-medium text-slate-800">{tag}</span>
+                {c.from || c.to ? ` (${c.from || "?"} → ${c.to || "?"})` : ""}: design current basis
+                — {c.design_current_basis || "not entered"}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer text-slate-600">
             Exact input snapshot (SHA-256 {run.input_sha256.slice(0, 16)}…)
@@ -453,31 +488,50 @@ function RunView({
   );
 }
 
+const MODULE_TEXT: Record<CalcModule, { title: string; description: string }> = {
+  pv_strings: {
+    title: "PV string calculation",
+    description:
+      "Temperature-corrected voltages, string-length limits, MPPT and inverter checks (blueprint " +
+      "section 11). Every run is stored permanently with its exact inputs.",
+  },
+  cables: {
+    title: "Cable calculation",
+    description:
+      "Voltage drop, current rating after the derating factors you entered, and the optional " +
+      "short-circuit withstand check (blueprint section 12). Values come only from your cable " +
+      "tables. Every run is stored permanently with its exact inputs.",
+  },
+};
+
 export function CalculationPanel({
   orgId,
   projectId,
   revision,
+  module = "pv_strings",
 }: {
   orgId: string;
   projectId: string;
   revision: Revision;
+  module?: CalcModule;
 }) {
   const { can } = useAuth();
   const qc = useQueryClient();
   const key = ["calculations", orgId, projectId, revision.id];
-  const runs = useQuery({
+  const allRuns = useQuery({
     queryKey: key,
     queryFn: () => calculationsApi.list(orgId, projectId, revision.id),
   });
+  const moduleRuns = allRuns.data?.filter((r) => r.module_key === module) ?? [];
   const [selected, setSelected] = useState<string | null>(null);
-  const currentId = selected ?? runs.data?.[0]?.id ?? null;
+  const currentId = selected ?? moduleRuns[0]?.id ?? null;
   const run = useQuery({
     queryKey: [...key, currentId],
     queryFn: () => calculationsApi.get(orgId, projectId, revision.id, currentId ?? ""),
     enabled: Boolean(currentId),
   });
   const start = useMutation({
-    mutationFn: () => calculationsApi.runPvStrings(orgId, projectId, revision.id),
+    mutationFn: () => calculationsApi.run(orgId, projectId, revision.id, module),
     onSuccess: async (r) => {
       qc.setQueryData([...key, r.id], r);
       setSelected(r.id);
@@ -487,7 +541,7 @@ export function CalculationPanel({
 
   return (
     <Card
-      title="PV string calculation"
+      title={MODULE_TEXT[module].title}
       actions={
         can("calculations.run") ? (
           <Button
@@ -502,25 +556,22 @@ export function CalculationPanel({
       }
     >
       <div className="space-y-4">
-        <p className="text-xs text-slate-600">
-          Temperature-corrected voltages, string-length limits, MPPT and inverter checks (blueprint
-          section 11). Every run is stored permanently with its exact inputs.
-        </p>
+        <p className="text-xs text-slate-600">{MODULE_TEXT[module].description}</p>
         {start.isError ? <Alert tone="error">{errorText(start.error)}</Alert> : null}
-        {runs.isPending ? (
+        {allRuns.isPending ? (
           <p className="text-sm text-slate-600">Loading calculations…</p>
-        ) : runs.isError ? (
-          <Alert tone="error">{errorText(runs.error)}</Alert>
-        ) : runs.data.length === 0 ? (
+        ) : allRuns.isError ? (
+          <Alert tone="error">{errorText(allRuns.error)}</Alert>
+        ) : moduleRuns.length === 0 ? (
           <p className="text-sm text-slate-600">No calculation has been run for this revision.</p>
         ) : (
           <>
-            {runs.data.length > 1 ? (
+            {moduleRuns.length > 1 ? (
               <SelectField
                 label="Run"
                 value={currentId ?? ""}
                 onChange={setSelected}
-                options={runs.data.map((r) => ({
+                options={moduleRuns.map((r) => ({
                   value: r.id,
                   label: `${new Date(r.created_at).toLocaleString()}${r.inputs_changed_since ? " (inputs changed since)" : ""}`,
                 }))}

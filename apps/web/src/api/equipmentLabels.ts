@@ -1,4 +1,12 @@
-import type { ChangeSource, EquipmentSource, EquipmentType, RevisionStatus } from "./equipment";
+import type {
+  ChangeSource,
+  CircuitKind,
+  CircuitPhase,
+  ConductorMaterial,
+  EquipmentSource,
+  EquipmentType,
+  RevisionStatus,
+} from "./equipment";
 
 export const EQUIPMENT_TYPE_LABELS: Record<EquipmentType, string> = {
   module: "PV module",
@@ -128,3 +136,23 @@ export function formatValue(v: unknown): string {
   if (typeof v === "number" || typeof v === "boolean") return v.toString();
   return JSON.stringify(v);
 }
+
+export const CIRCUIT_KIND_LABELS: Record<CircuitKind, string> = {
+  dc_string: "DC string cable",
+  dc_feeder: "DC feeder",
+  bess_dc: "Battery DC cable",
+  ac_inverter_output: "AC inverter output",
+  ac_feeder: "AC feeder",
+  other: "Other",
+};
+
+export const PHASE_LABELS: Record<CircuitPhase, string> = {
+  dc: "DC",
+  single_phase: "AC single-phase",
+  three_phase: "AC three-phase",
+};
+
+export const MATERIAL_LABELS: Record<ConductorMaterial, string> = {
+  copper: "Copper",
+  aluminium: "Aluminium",
+};
