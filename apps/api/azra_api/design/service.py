@@ -54,14 +54,22 @@ def revision_code(number: int) -> str:
 # ---- lookups ------------------------------------------------------------------------------
 
 
-def get_revision_or_404(db: Session, project: Project, revision_id: uuid.UUID) -> DesignRevision:
-    rev = db.scalar(
-        select(DesignRevision).where(
-            DesignRevision.id == revision_id,
-            DesignRevision.project_id == project.id,
-            DesignRevision.organization_id == project.organization_id,
-        )
+def get_revision_or_404(
+    db: Session, project: Project, revision_id: uuid.UUID, *, for_edit: bool = False
+) -> DesignRevision:
+    """Load a revision of the project. With ``for_edit`` the project row is locked first (the
+    same lock ``create_revision`` takes) and the revision is re-read, so an edit can never race
+    with a new revision that supersedes and copies this one."""
+    if for_edit:
+        db.execute(select(Project.id).where(Project.id == project.id).with_for_update())
+    stmt = select(DesignRevision).where(
+        DesignRevision.id == revision_id,
+        DesignRevision.project_id == project.id,
+        DesignRevision.organization_id == project.organization_id,
     )
+    if for_edit:
+        stmt = stmt.execution_options(populate_existing=True)
+    rev = db.scalar(stmt)
     if rev is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Design revision not found.")
     return rev

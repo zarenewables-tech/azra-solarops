@@ -84,7 +84,7 @@ def update_configuration(
     db: DbSession,
 ) -> RevisionOut:
     project = get_project_or_404(db, ctx.organization.id, project_id)
-    rev = service.get_revision_or_404(db, project, revision_id)
+    rev = service.get_revision_or_404(db, project, revision_id, for_edit=True)
     service.update_configuration(
         db, project=project, rev=rev, actor=ctx.user, body=body, ip=client_ip(request)
     )
@@ -104,7 +104,7 @@ def add_catalogue_equipment(
     db: DbSession,
 ) -> RevisionOut:
     project = get_project_or_404(db, ctx.organization.id, project_id)
-    rev = service.get_revision_or_404(db, project, revision_id)
+    rev = service.get_revision_or_404(db, project, revision_id, for_edit=True)
     service.add_from_catalogue(
         db, project=project, rev=rev, actor=ctx.user, body=body, ip=client_ip(request)
     )
@@ -126,7 +126,7 @@ def add_manual_equipment(
     db: DbSession,
 ) -> RevisionOut:
     project = get_project_or_404(db, ctx.organization.id, project_id)
-    rev = service.get_revision_or_404(db, project, revision_id)
+    rev = service.get_revision_or_404(db, project, revision_id, for_edit=True)
     service.add_manual(
         db, project=project, rev=rev, actor=ctx.user, body=body, ip=client_ip(request)
     )
@@ -144,7 +144,7 @@ def update_equipment(
     db: DbSession,
 ) -> RevisionOut:
     project = get_project_or_404(db, ctx.organization.id, project_id)
-    rev = service.get_revision_or_404(db, project, revision_id)
+    rev = service.get_revision_or_404(db, project, revision_id, for_edit=True)
     snap = service.get_snapshot_or_404(db, rev, snapshot_id)
     service.require_draft(rev)
     for key, value in body.model_dump(exclude_unset=True).items():
@@ -163,7 +163,7 @@ def remove_equipment(
     db: DbSession,
 ) -> Response:
     project = get_project_or_404(db, ctx.organization.id, project_id)
-    rev = service.get_revision_or_404(db, project, revision_id)
+    rev = service.get_revision_or_404(db, project, revision_id, for_edit=True)
     snap = service.get_snapshot_or_404(db, rev, snapshot_id)
     service.remove_snapshot(
         db, project=project, rev=rev, actor=ctx.user, snap=snap, ip=client_ip(request)

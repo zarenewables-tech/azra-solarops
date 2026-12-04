@@ -247,9 +247,20 @@ def test_database_rejects_edits_to_locked_revisions(
     api: Api = s["owner"]
     r0 = _start_r0(api, s["base"])
     api.post(f"{s['base']}/{r0['id']}/equipment", json={"equipment_model_id": s["model"]["id"]})
-    api.post(s["base"], json={"revision_reason": "Synthetic change", "change_source": "engineer"})
+    r1 = api.post(
+        s["base"], json={"revision_reason": "Synthetic change", "change_source": "engineer"}
+    ).json()
     engine = create_engine(api_settings.database_url.get_secret_value())
     try:
+        # Moving a snapshot from the locked R0 into the draft R1 is refused too.
+        with pytest.raises(DBAPIError, match="locked"), engine.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE project_equipment_snapshots SET design_revision_id = :d"
+                    " WHERE design_revision_id = :r"
+                ),
+                {"r": r0["id"], "d": r1["id"]},
+            )
         for statement in (
             "UPDATE project_equipment_snapshots SET quantity = 99 WHERE design_revision_id = :r",
             "DELETE FROM project_equipment_snapshots WHERE design_revision_id = :r",

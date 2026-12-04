@@ -81,12 +81,18 @@ def _manufacturer_or_404(db: Session, org_id: uuid.UUID, mid: uuid.UUID) -> Equi
     return m
 
 
-def get_model_or_404(db: Session, org_id: uuid.UUID, model_id: uuid.UUID) -> EquipmentModel:
-    m = db.scalar(
-        select(EquipmentModel).where(
-            EquipmentModel.id == model_id, EquipmentModel.organization_id == org_id
-        )
+def get_model_or_404(
+    db: Session, org_id: uuid.UUID, model_id: uuid.UUID, *, for_update: bool = False
+) -> EquipmentModel:
+    """With ``for_update`` the row is locked and re-read, so verification and edits (ratings,
+    datasheet, certifications) are serialised: a verification can never approve data that changed
+    after it was read."""
+    stmt = select(EquipmentModel).where(
+        EquipmentModel.id == model_id, EquipmentModel.organization_id == org_id
     )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    m = db.scalar(stmt)
     if m is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Equipment model not found.")
     return m
@@ -368,7 +374,7 @@ def get_model(model_id: uuid.UUID, ctx: CanRead, db: DbSession) -> ModelOut:
 def update_model(
     model_id: uuid.UUID, body: ModelUpdate, request: Request, ctx: CanManage, db: DbSession
 ) -> ModelOut:
-    m = get_model_or_404(db, ctx.organization.id, model_id)
+    m = get_model_or_404(db, ctx.organization.id, model_id, for_update=True)
     changes = body.model_dump(exclude_unset=True)
     for key in ("model_number", "datasheet_revision", "specifications"):
         if key in changes and changes[key] is None:
@@ -414,7 +420,7 @@ def upload_datasheet(
     datasheet_revision: Annotated[str | None, Form(max_length=80)] = None,
 ) -> ModelOut:
     limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
-    m = get_model_or_404(db, ctx.organization.id, model_id)
+    m = get_model_or_404(db, ctx.organization.id, model_id, for_update=True)
     inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
     previous = db.get(StoredFile, m.datasheet_file_id) if m.datasheet_file_id else None
     if previous is not None and previous.superseded_by_file_id is not None:
@@ -464,7 +470,7 @@ def upload_datasheet(
 def verify_model(
     model_id: uuid.UUID, body: VerifyRequest, request: Request, ctx: CanVerify, db: DbSession
 ) -> ModelOut:
-    m = get_model_or_404(db, ctx.organization.id, model_id)
+    m = get_model_or_404(db, ctx.organization.id, model_id, for_update=True)
     if body.decision == "verified" and m.datasheet_file_id is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -490,7 +496,7 @@ def verify_model(
 def add_certification(
     model_id: uuid.UUID, body: CertificationIn, request: Request, ctx: CanManage, db: DbSession
 ) -> ModelOut:
-    m = get_model_or_404(db, ctx.organization.id, model_id)
+    m = get_model_or_404(db, ctx.organization.id, model_id, for_update=True)
     if body.valid_from and body.valid_to and body.valid_from > body.valid_to:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "valid_from must be on or before valid_to."
@@ -525,7 +531,7 @@ def upload_certificate_evidence(
     file: Annotated[UploadFile, File()],
 ) -> ModelOut:
     limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
-    m = get_model_or_404(db, ctx.organization.id, model_id)
+    m = get_model_or_404(db, ctx.organization.id, model_id, for_update=True)
     c = _cert_or_404(db, m, cert_id)
     inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
     stored = file_service.store_upload(
@@ -571,7 +577,7 @@ def review_certification(
     ctx: CanVerify,
     db: DbSession,
 ) -> ModelOut:
-    m = get_model_or_404(db, ctx.organization.id, model_id)
+    m = get_model_or_404(db, ctx.organization.id, model_id, for_update=True)
     c = _cert_or_404(db, m, cert_id)
     if body.decision == "verified" and c.evidence_file_id is None:
         raise HTTPException(

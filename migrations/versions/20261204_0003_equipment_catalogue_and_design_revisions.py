@@ -613,12 +613,26 @@ def upgrade() -> None:
         CREATE FUNCTION design_block_locked_children() RETURNS trigger AS $$
         DECLARE rev_status text;
         BEGIN
-            SELECT status INTO rev_status FROM design_revisions
-             WHERE id = COALESCE(NEW.design_revision_id, OLD.design_revision_id);
-            IF rev_status IS DISTINCT FROM 'draft' THEN
-                RAISE EXCEPTION 'design revision is locked (status %)', rev_status;
+            -- The row's current revision (UPDATE/DELETE) and its destination (INSERT/UPDATE)
+            -- must both be drafts, so a row can never be moved out of a locked revision.
+            IF TG_OP IN ('UPDATE', 'DELETE') THEN
+                SELECT status INTO rev_status FROM design_revisions
+                 WHERE id = OLD.design_revision_id;
+                IF rev_status IS DISTINCT FROM 'draft' THEN
+                    RAISE EXCEPTION 'design revision is locked (status %)', rev_status;
+                END IF;
             END IF;
-            RETURN COALESCE(NEW, OLD);
+            IF TG_OP IN ('INSERT', 'UPDATE') THEN
+                SELECT status INTO rev_status FROM design_revisions
+                 WHERE id = NEW.design_revision_id;
+                IF rev_status IS DISTINCT FROM 'draft' THEN
+                    RAISE EXCEPTION 'design revision is locked (status %)', rev_status;
+                END IF;
+            END IF;
+            IF TG_OP = 'DELETE' THEN
+                RETURN OLD;
+            END IF;
+            RETURN NEW;
         END;
         $$ LANGUAGE plpgsql;
         """
