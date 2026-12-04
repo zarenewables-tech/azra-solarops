@@ -37,6 +37,8 @@ jobs:
       APP_ENV: test
       DATABASE_URL: postgresql+psycopg://azra:azra_ci_password@localhost:5432/azra_solarops
       REDIS_URL: redis://localhost:6379/0
+      TEST_DATABASE_URL: postgresql+psycopg://azra:azra_ci_password@localhost:5432/azra_test
+      TEST_REDIS_URL: redis://localhost:6379/15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -50,7 +52,7 @@ jobs:
         run: uv run ruff format --check .
       - name: Type check (mypy --strict)
         run: uv run mypy
-      - name: Unit tests
+      - name: Unit and API tests (PostgreSQL + Redis)
         run: uv run pytest --cov=azra_api --cov-report=term-missing
       - name: Migrations apply cleanly
         run: uv run alembic upgrade head && uv run alembic check
