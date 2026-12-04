@@ -40,6 +40,11 @@ class Permission(StrEnum):
     FILES_READ = "files.read"
     FILES_UPLOAD = "files.upload"
     JURISDICTION_ACKNOWLEDGE = "jurisdiction.acknowledge"
+    EQUIPMENT_READ = "equipment.read"
+    EQUIPMENT_MANAGE = "equipment.manage"
+    EQUIPMENT_VERIFY = "equipment.verify"
+    DESIGN_READ = "design.read"
+    DESIGN_EDIT = "design.edit"
 
 
 ROLE_LABELS: dict[Role, str] = {
@@ -105,6 +110,14 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
         Role.QA_CHECKER,
         Role.APPROVING_ENGINEER,
     },
+    Permission.EQUIPMENT_READ: INTERNAL_ROLES,
+    Permission.EQUIPMENT_MANAGE: _ADMINS
+    | {Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER, Role.CAD_DESIGNER},
+    # Checking ratings against a datasheet is an engineering review act.
+    Permission.EQUIPMENT_VERIFY: _ADMINS
+    | {Role.DESIGN_ENGINEER, Role.QA_CHECKER, Role.APPROVING_ENGINEER},
+    Permission.DESIGN_READ: INTERNAL_ROLES,
+    Permission.DESIGN_EDIT: _ADMINS | {Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER},
 }
 
 

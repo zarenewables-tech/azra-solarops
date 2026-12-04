@@ -4,6 +4,8 @@ import { AppLayout } from "./pages/AppLayout";
 import { AuditPage } from "./pages/AuditPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DesignPage } from "./pages/DesignPage";
+import { EquipmentPage } from "./pages/EquipmentPage";
 import { InvitePage } from "./pages/InvitePage";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordResetPages";
@@ -39,7 +41,9 @@ export function App() {
         <Route path="projects/new" element={<NewProjectPage />} />
         <Route path="projects/:projectId" element={<ProjectDetailPage />} />
         <Route path="projects/:projectId/edit" element={<ProjectWizardPage />} />
+        <Route path="projects/:projectId/design" element={<DesignPage />} />
         <Route path="clients" element={<ClientsPage />} />
+        <Route path="equipment" element={<EquipmentPage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="audit" element={<AuditPage />} />

@@ -150,6 +150,17 @@ Details: [ADR 0002](docs/architecture/decisions/0002-authentication-sessions-and
 - **File uploads** are type-checked, hashed (SHA-256), versioned and downloadable only by members
   with permission. Locally they are stored in the `api-files` Docker volume.
 
+## Equipment library and design revisions (Sprint 3)
+
+- **Equipment library** (`/equipment`): manufacturers and models with ratings copied from the
+  datasheet, datasheet upload, certifications with certificate files, and engineer verification.
+  New or changed entries are always unverified until an engineer checks them against the datasheet.
+- **Design revisions** (`/projects/{id}/design`): R0, R1 … each with a reason. Equipment added to a
+  revision is a frozen copy, so later library edits never change it. Creating a new revision locks
+  the previous one, and the database refuses any change to a locked revision.
+- Warnings ("engineer review required") list missing equipment, missing ratings, unverified
+  equipment and missing design temperatures. Nothing is calculated yet.
+
 ## Configuration
 
 All settings come from environment variables, documented in [`.env.example`](.env.example).

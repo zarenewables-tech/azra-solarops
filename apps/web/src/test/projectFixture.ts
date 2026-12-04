@@ -1,0 +1,86 @@
+import type { Project } from "../api/projects";
+
+export const PID = "22222222-2222-4222-8222-222222222222";
+export const UNVERIFIED = "Engineering worksheet — jurisdiction compliance not verified";
+
+// SYNTHETIC TEST FIXTURE — not design data
+export function makeProject(overrides: Partial<Project> = {}): Project {
+  return {
+    id: PID,
+    project_number: "PRJ-0001",
+    name: "Synthetic Rooftop",
+    client: null,
+    project_type: "rooftop_pv",
+    country_code: "IN",
+    pm_surya_ghar_scheme: false,
+    currency: "INR",
+    unit_system: "metric",
+    timezone: "Asia/Kolkata",
+    address: null,
+    city_county: null,
+    district: null,
+    state_region: null,
+    postal_code: null,
+    latitude: null,
+    longitude: null,
+    utility_or_discom: null,
+    ahj_name: null,
+    grid_connection: "not_specified",
+    service_voltage_v: null,
+    service_phase: "not_specified",
+    frequency_hz: null,
+    target_dc_capacity_kw: null,
+    target_ac_capacity_kw: null,
+    existing_service_notes: null,
+    equipment_intake: {},
+    status: "intake",
+    priority: "normal",
+    project_manager: null,
+    due_date: null,
+    permit_submission_date: null,
+    wizard_step: 2,
+    notes: null,
+    authority: {
+      country_code: "IN",
+      india: { electrical_inspector_status: "not_determined" },
+      us: null,
+    },
+    jurisdiction: {
+      verified_status: "unverified",
+      label: UNVERIFIED,
+      message: "No verified state/DISCOM profile exists for this project.",
+      acknowledged: false,
+      acknowledged_by: null,
+      acknowledged_at: null,
+      acknowledgement_statement: "I understand that no verified jurisdiction profile exists.",
+    },
+    deliverables: [],
+    intake: {
+      policy_version: "test",
+      ready_for_engineering: false,
+      required_missing: 2,
+      recommended_missing: 0,
+      items: [
+        {
+          key: "client",
+          label: "Client selected",
+          level: "required",
+          complete: false,
+          hint: "Choose a client.",
+        },
+        {
+          key: "jurisdiction",
+          label: "Jurisdiction status reviewed",
+          level: "required",
+          complete: false,
+          hint: "Acknowledge.",
+        },
+        { key: "due_date", label: "Due date", level: "recommended", complete: true, hint: "" },
+      ],
+    },
+    created_by: { id: "u-1", full_name: "Asha Rao" },
+    created_at: "2026-12-04T00:00:00Z",
+    updated_at: "2026-12-04T00:00:00Z",
+    ...overrides,
+  };
+}

@@ -166,16 +166,26 @@ export function ProjectDetailPage() {
             <Badge>{PRIORITY_LABELS[p.priority]} priority</Badge>
           </div>
         </div>
-        {can("projects.update") ? (
-          <Link
-            to={`/projects/${p.id}/edit?step=${String(p.wizard_step)}`}
-            className="inline-flex items-center rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700"
-          >
-            {p.intake.ready_for_engineering
-              ? "Edit project"
-              : `Continue intake (step ${String(p.wizard_step)})`}
-          </Link>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {can("design.read") ? (
+            <Link
+              to={`/projects/${p.id}/design`}
+              className="inline-flex items-center rounded-md bg-white px-3 py-2 text-sm font-medium text-slate-900 ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
+            >
+              Design revisions
+            </Link>
+          ) : null}
+          {can("projects.update") ? (
+            <Link
+              to={`/projects/${p.id}/edit?step=${String(p.wizard_step)}`}
+              className="inline-flex items-center rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700"
+            >
+              {p.intake.ready_for_engineering
+                ? "Edit project"
+                : `Continue intake (step ${String(p.wizard_step)})`}
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       <JurisdictionBanner project={p} onChanged={setProject} />

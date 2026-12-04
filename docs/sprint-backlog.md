@@ -47,11 +47,12 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 ## Sprint 3 — Equipment catalogue and design revisions
 
-- [ ] Manufacturers, equipment models, certifications (evidence-linked)
-- [ ] Datasheet upload and verification state
-- [ ] Project equipment snapshots (catalogue changes never mutate issued projects)
-- [ ] PV system configuration
-- [ ] Design revisions (R0, R1 …) with supersedes relationship
+- [x] Manufacturers, equipment models, certifications (evidence-linked)
+- [x] Datasheet upload and verification state
+- [x] Project equipment snapshots (catalogue changes never mutate issued projects)
+- [x] PV system configuration
+- [x] Design revisions (R0, R1 …) with supersedes relationship; DB triggers lock superseded/issued revisions
+- [ ] Shared Azra-verified equipment library — not scheduled (catalogue is per organisation, ADR 0004)
 
 **Done when:** equipment changes cannot silently mutate a previous revision.
 
