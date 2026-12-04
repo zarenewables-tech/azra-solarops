@@ -151,12 +151,16 @@ def authenticate(db: Session, email: str, password: str, ip: str) -> User:
 
 
 def request_password_reset(
-    db: Session, mailer: Mailer, settings: Settings, email: str, ip: str
-) -> None:
-    """Always succeeds from the caller's point of view, so accounts cannot be discovered."""
+    db: Session, settings: Settings, email: str, ip: str
+) -> OutgoingEmail | None:
+    """Create a reset token and return the email to send, or None for unknown/inactive accounts.
+
+    The caller sends the email after the response (background task) so response time does not
+    reveal whether an account exists. The response is identical either way.
+    """
     user = find_user_by_email(db, email)
     if user is None or user.status != UserStatus.ACTIVE:
-        return
+        return None
     token = new_token()
     now = utcnow()
     db.add(
@@ -170,18 +174,16 @@ def request_password_reset(
     audit.record(db, "auth.password_reset_requested", actor_user_id=user.id, ip_address=ip)
     db.commit()
     link = f"{settings.web_base_url.rstrip('/')}/reset-password?token={token}"
-    mailer.send(
-        OutgoingEmail(
-            to=user.email_normalized,
-            subject="Reset your Azra SolarOps password",
-            text=(
-                f"Hello {user.full_name},\n\n"
-                "Someone asked to reset the password for your Azra SolarOps account.\n"
-                f"Open this link within {settings.password_reset_ttl_minutes} minutes to choose "
-                f"a new password:\n\n{link}\n\n"
-                "If you did not ask for this, you can ignore this email.\n"
-            ),
-        )
+    return OutgoingEmail(
+        to=user.email_normalized,
+        subject="Reset your Azra SolarOps password",
+        text=(
+            f"Hello {user.full_name},\n\n"
+            "Someone asked to reset the password for your Azra SolarOps account.\n"
+            f"Open this link within {settings.password_reset_ttl_minutes} minutes to choose "
+            f"a new password:\n\n{link}\n\n"
+            "If you did not ask for this, you can ignore this email.\n"
+        ),
     )
 
 

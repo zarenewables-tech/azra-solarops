@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -146,6 +146,7 @@ def me(current: AuthenticatedUser, db: DbSession) -> MeResponse:
 def password_reset_request(
     body: PasswordResetRequest,
     request: Request,
+    background: BackgroundTasks,
     db: DbSession,
     settings: AppSettings,
     mailer: MailerDep,
@@ -159,7 +160,9 @@ def password_reset_request(
         settings.rate_limit_password_reset_per_hour,
         3600,
     )
-    service.request_password_reset(db, mailer, settings, str(body.email), ip)
+    email = service.request_password_reset(db, settings, str(body.email), ip)
+    if email is not None:
+        background.add_task(mailer.send, email)
     return {"detail": "If an account exists for that email, a reset link has been sent."}
 
 

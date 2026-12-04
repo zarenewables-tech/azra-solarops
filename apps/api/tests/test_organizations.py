@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import uuid
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import text, update
 from sqlalchemy.exc import DBAPIError
 
+from azra_api.audit.models import AuditLog
 from azra_api.core.clock import utcnow
 from azra_api.identity.models import Invitation
 
@@ -308,3 +310,32 @@ def test_audit_log_rows_cannot_be_changed_or_deleted(harness: ApiHarness) -> Non
     for statement in ("UPDATE audit_logs SET event_type = 'tampered'", "DELETE FROM audit_logs"):
         with pytest.raises(DBAPIError, match="append-only"), engine.begin() as conn:
             conn.execute(text(statement))
+
+
+def test_audit_pagination_does_not_skip_events_with_equal_timestamps(harness: ApiHarness) -> None:
+    owner, me = harness.signup("owner@a.example.com", "A")
+    org = _org_id(me)
+    same_time = utcnow()
+    with harness.app.state.session_factory() as db:
+        for i in range(5):
+            db.add(
+                AuditLog(
+                    organization_id=uuid.UUID(org),
+                    event_type=f"test.event_{i}",
+                    details={},
+                    created_at=same_time,
+                )
+            )
+        db.commit()
+
+    seen: list[str] = []
+    before: str | None = None
+    while True:
+        params = {"limit": 2, **({"before": before} if before else {})}
+        page = owner.get(f"/api/v1/organizations/{org}/audit-logs", params=params).json()
+        if not page:
+            break
+        seen.extend(e["id"] for e in page)
+        before = page[-1]["id"]
+
+    assert len(seen) == len(set(seen)) == 6  # 5 inserted + organization.created

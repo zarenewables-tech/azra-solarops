@@ -7,7 +7,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import aliased
 
 from azra_api.api.deps import MailerDep
@@ -225,14 +225,19 @@ def list_audit_logs(
         .where(AuditLog.organization_id == ctx.organization.id)
     )
     if before is not None:
-        anchor = db.scalar(
-            select(AuditLog.created_at).where(
+        anchor = db.execute(
+            select(AuditLog.created_at, AuditLog.id).where(
                 AuditLog.id == before, AuditLog.organization_id == ctx.organization.id
             )
-        )
+        ).one_or_none()
         if anchor is not None:
-            query = query.where(AuditLog.created_at < anchor)
-    rows = db.execute(query.order_by(AuditLog.created_at.desc()).limit(limit)).all()
+            # Keyset pagination on (created_at, id): events sharing a timestamp are never skipped.
+            query = query.where(
+                tuple_(AuditLog.created_at, AuditLog.id) < tuple_(anchor.created_at, anchor.id)
+            )
+    rows = db.execute(
+        query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit)
+    ).all()
     return [
         AuditLogOut(
             id=log.id,
