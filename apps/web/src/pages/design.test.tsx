@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { Revision, RevisionSummary } from "../api/equipment";
+import type { Revision, RevisionSummary, RunDetail } from "../api/equipment";
 import { makeProject, PID, UNVERIFIED } from "../test/projectFixture";
 import { ORG_ID, json, makeMe, mockApi, renderApp } from "../test/utils";
 
@@ -54,6 +54,7 @@ function makeRevision(overrides: Partial<Revision> = {}): Revision {
         created_at: "2026-12-04T00:00:00Z",
       },
     ],
+    strings: [],
     warnings: [{ code: "no_design_temperatures", message: "Design temperatures are not entered." }],
     ...overrides,
   };
@@ -92,6 +93,7 @@ describe("Design page", () => {
         return json(r0, 201);
       },
       [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET ${revs}/r-0/calculations`]: () => json([]),
       [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
     });
     renderApp(`/projects/${PID}/design`);
@@ -115,6 +117,7 @@ describe("Design page", () => {
       [`GET ${proj}`]: () => json(makeProject()),
       [`GET ${revs}`]: () => json([summaryOf(r0)]),
       [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET ${revs}/r-0/calculations`]: () => json([]),
       [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
     });
     renderApp(`/projects/${PID}/design`);
@@ -131,6 +134,7 @@ describe("Design page", () => {
       [`GET ${proj}`]: () => json(makeProject()),
       [`GET ${revs}`]: () => json([summaryOf(r0)]),
       [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET ${revs}/r-0/calculations`]: () => json([]),
     });
     renderApp(`/projects/${PID}/design`);
     expect(await screen.findByText(/This revision is locked/)).toBeInTheDocument();
@@ -147,9 +151,194 @@ describe("Design page", () => {
       [`GET ${proj}`]: () => json(makeProject()),
       [`GET ${revs}`]: () => json([summaryOf(r0)]),
       [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET ${revs}/r-0/calculations`]: () => json([]),
     });
     renderApp(`/projects/${PID}/design`);
     expect(await screen.findByText(/You can view but not edit/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New revision" })).not.toBeInTheDocument();
+  });
+});
+
+// SYNTHETIC TEST FIXTURE — not design data.
+function makeRun(overrides: Partial<RunDetail> = {}): RunDetail {
+  return {
+    id: "run-1",
+    design_revision_id: "r-0",
+    revision_code: "R0",
+    module_key: "pv_strings",
+    calculation_version: "1.0.0",
+    engine_version: "0.1.0",
+    git_commit: "unknown",
+    status: "completed",
+    status_counts: { PASS: 1, FAIL: 1, WARNING: 0, "NOT CHECKED": 1, "NOT APPLICABLE": 0 },
+    jurisdiction_status: "unverified",
+    worksheet_label: UNVERIFIED,
+    rule_pack_id: null,
+    rule_pack_version: null,
+    input_sha256: "a".repeat(64),
+    inputs_changed_since: false,
+    created_by: { id: "u-1", full_name: "Asha Rao" },
+    created_at: "2026-12-04T00:00:00Z",
+    input_snapshot: { t_cell_min_c: "-5" },
+    provenance: {
+      revision_code: "R0",
+      temperatures: { source: "Synthetic source" },
+      equipment: [],
+      rule_pack: null,
+    },
+    output: {
+      module_key: "pv_strings",
+      calculation_version: "1.0.0",
+      values: [
+        {
+          key: "voc_cold",
+          label: "Open-circuit voltage at minimum cell temperature (Voc,cold)",
+          value: "43.6",
+          unit: "V",
+          scope: "module:Synthetic module",
+          formula: "Voc_STC × [1 + beta_Voc × (T_cell_min − 25 °C)]",
+          missing: [],
+        },
+        {
+          key: "vmp_hot",
+          label: "Voltage at maximum power, maximum cell temperature (Vmp,hot)",
+          value: null,
+          unit: "V",
+          scope: "module:Synthetic module",
+          formula: "",
+          missing: ["temp_coeff_vmp_pct_per_c"],
+        },
+      ],
+      checks: [
+        {
+          key: "string_voc_cold_vs_inverter_max_dc",
+          label: "String Voc,cold vs inverter maximum DC input voltage",
+          scope: "string:s1 (Synthetic inverter MPPT 1)",
+          status: "FAIL",
+          explanation: "610.4 V ≤ 600 V: outside the limit.",
+          value: "610.4",
+          limit: "600",
+          unit: "V",
+          missing: [],
+          rule_ids: [],
+        },
+        {
+          key: "mppt_operating_current",
+          label: "MPPT operating current vs inverter maximum input current",
+          scope: "mppt:Synthetic inverter MPPT 1",
+          status: "NOT CHECKED",
+          explanation: "Not checked: needs a rule pack design factor.",
+          value: "9",
+          limit: "20",
+          unit: "A",
+          missing: ["rule pack design factor"],
+          rule_ids: [],
+        },
+      ],
+      warnings: ["No country/jurisdiction rule pack is active."],
+      unresolved_inputs: ["temp_coeff_vmp_pct_per_c"],
+    },
+    warnings: [],
+    errors: [],
+    ...overrides,
+  };
+}
+
+describe("Calculations on the design page", () => {
+  it("runs a calculation and shows statuses, missing inputs and the worksheet label", async () => {
+    const r0 = makeRevision();
+    const run = makeRun();
+    let runs: RunDetail[] = [];
+    const calls = mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET ${proj}`]: () => json(makeProject()),
+      [`GET ${revs}`]: () => json([summaryOf(r0)]),
+      [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
+      [`GET ${revs}/r-0/calculations`]: () => json(runs),
+      [`POST ${revs}/r-0/calculations/pv-strings`]: () => {
+        runs = [run];
+        return json(run, 201);
+      },
+      [`GET ${revs}/r-0/calculations/run-1`]: () => json(run),
+      [`POST ${revs}/r-0/calculations/run-1/reproduce`]: () =>
+        json({
+          run_id: "run-1",
+          reproduced: true,
+          calculation_version_at_run: "1.0.0",
+          calculation_version_now: "1.0.0",
+          engine_version_at_run: "0.1.0",
+          engine_version_now: "0.1.0",
+          differences: [],
+        }),
+    });
+    renderApp(`/projects/${PID}/design`);
+    expect(await screen.findByText(/No calculation has been run/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Run calculation" }));
+    expect(await screen.findByText("610.4 V ≤ 600 V: outside the limit.")).toBeInTheDocument();
+    expect(screen.getByText(/A PASS is a calculation check only/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Not calculated — missing temp_coeff_vmp_pct_per_c/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/unresolved inputs/)).toBeInTheDocument();
+    expect(screen.getAllByText("NOT CHECKED").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "Check reproducibility" }));
+    expect(await screen.findByText(/identical results/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/pv-strings"))).toBe(true);
+  });
+
+  it("warns when inputs changed since the stored run and hides Run without permission", async () => {
+    const r0 = makeRevision();
+    const run = makeRun({ inputs_changed_since: true });
+    mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe("cad_designer", "CAD Designer")),
+      [`GET ${proj}`]: () => json(makeProject()),
+      [`GET ${revs}`]: () => json([summaryOf(r0)]),
+      [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET ${revs}/r-0/calculations`]: () => json([run]),
+      [`GET ${revs}/r-0/calculations/run-1`]: () => json(run),
+    });
+    renderApp(`/projects/${PID}/design`);
+    expect(
+      await screen.findByText(/Inputs have changed since this calculation/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run calculation" })).not.toBeInTheDocument();
+  });
+
+  it("adds a string group to a draft revision", async () => {
+    const [base] = makeRevision().equipment;
+    if (!base) throw new Error("fixture has no equipment");
+    const inverter = { ...base, id: "s-inv" };
+    const module = {
+      ...base,
+      id: "s-mod",
+      equipment_type: "module" as const,
+      manufacturer: "Synthetic Solar",
+      model: "SYN-M",
+      tag: null,
+    };
+    const r0 = makeRevision({ equipment: [inverter, module] });
+    const calls = mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET ${proj}`]: () => json(makeProject()),
+      [`GET ${revs}`]: () => json([summaryOf(r0)]),
+      [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
+      [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`POST ${revs}/r-0/strings`]: () => json(r0, 201),
+    });
+    renderApp(`/projects/${PID}/design`);
+    await userEvent.type(await screen.findByLabelText("Modules per string"), "12");
+    await userEvent.click(screen.getByRole("button", { name: "Add strings" }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/strings"))).toBe(true);
+    });
+    expect(calls.find((c) => c.url.endsWith("/strings"))?.body).toEqual({
+      inverter_snapshot_id: "s-inv",
+      module_snapshot_id: "s-mod",
+      mppt_number: 1,
+      modules_per_string: 12,
+      parallel_string_count: 1,
+    });
   });
 });

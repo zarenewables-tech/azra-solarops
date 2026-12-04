@@ -17,6 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -157,4 +158,38 @@ class ProjectEquipmentSnapshot(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
     )
     quantity: Mapped[int | None] = mapped_column(Integer)
     tag: Mapped[str | None] = mapped_column(String(60))
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class PvString(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
+    """A group of identical strings on one MPPT of an inverter entry (blueprint 20.4
+    ``pv_strings``). The layout repeats on every unit of the inverter entry's quantity. Deleting
+    either equipment snapshot (draft only) deletes its strings."""
+
+    __tablename__ = "pv_strings"
+    __table_args__ = (
+        Index("ix_pv_strings_revision", "design_revision_id"),
+        CheckConstraint("mppt_number >= 1", name="mppt_number_positive"),
+        CheckConstraint("modules_per_string >= 1", name="modules_per_string_positive"),
+        CheckConstraint("parallel_string_count >= 1", name="parallel_string_count_positive"),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="RESTRICT")
+    )
+    design_revision_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("design_revisions.id", ondelete="CASCADE")
+    )
+    inverter_snapshot_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_equipment_snapshots.id", ondelete="CASCADE")
+    )
+    module_snapshot_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_equipment_snapshots.id", ondelete="CASCADE")
+    )
+    lineage_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), default=uuid.uuid4)
+    mppt_number: Mapped[int] = mapped_column(Integer)
+    modules_per_string: Mapped[int] = mapped_column(Integer)
+    parallel_string_count: Mapped[int] = mapped_column(Integer)
+    orientation_group: Mapped[str | None] = mapped_column(String(60))
+    tilt_degrees: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     notes: Mapped[str | None] = mapped_column(Text)

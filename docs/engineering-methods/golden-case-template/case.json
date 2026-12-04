@@ -1,0 +1,62 @@
+{
+  "module": "pv_strings",
+  "description": "REPLACE: project name/location, what this case covers",
+  "input": {
+    "t_cell_min_c": "REPLACE",
+    "t_cell_max_c": "REPLACE",
+    "temperature_source": "REPLACE: dataset / station / method",
+    "modules": [
+      {
+        "ref": "m1",
+        "label": "REPLACE: manufacturer model",
+        "verified": true,
+        "has_datasheet": true,
+        "pmax_stc_w": "REPLACE",
+        "voc_v": "REPLACE",
+        "vmp_v": "REPLACE",
+        "isc_a": "REPLACE",
+        "imp_a": "REPLACE",
+        "temp_coeff_voc_pct_per_c": "REPLACE",
+        "temp_coeff_vmp_pct_per_c": "REPLACE",
+        "max_series_fuse_a": "REPLACE",
+        "max_system_voltage_v": "REPLACE"
+      }
+    ],
+    "inverters": [
+      {
+        "ref": "i1",
+        "label": "REPLACE: manufacturer model",
+        "verified": true,
+        "has_datasheet": true,
+        "quantity": 1,
+        "rated_ac_power_w": "REPLACE",
+        "max_dc_input_voltage_v": "REPLACE",
+        "mppt_voltage_min_v": "REPLACE",
+        "mppt_voltage_max_v": "REPLACE",
+        "mppt_count": 0,
+        "max_input_current_per_mppt_a": "REPLACE",
+        "max_short_circuit_current_per_mppt_a": "REPLACE",
+        "max_dc_input_power_w": "REPLACE"
+      }
+    ],
+    "strings": [
+      {
+        "ref": "S1",
+        "inverter_ref": "i1",
+        "module_ref": "m1",
+        "mppt_number": 1,
+        "modules_per_string": 0,
+        "parallel_strings": 1
+      }
+    ]
+  },
+  "expected": {
+    "values": {
+      "module:REPLACE label|voc_cold": "REPLACE: your checked value in V"
+    },
+    "checks": {
+      "string:S1 (REPLACE inverter label MPPT 1)|string_voc_cold_vs_inverter_max_dc": "PASS"
+    }
+  },
+  "tolerance": { "default_abs": "0.01" }
+}

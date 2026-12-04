@@ -16,6 +16,7 @@ from azra_api.design.models import (
     DesignRevision,
     EquipmentSource,
     ProjectEquipmentSnapshot,
+    PvString,
     PvSystemConfiguration,
     RevisionStatus,
 )
@@ -31,6 +32,9 @@ from azra_api.design.schemas import (
     SnapshotFromCatalogue,
     SnapshotManual,
     SnapshotOut,
+    StringIn,
+    StringOut,
+    StringUpdate,
     Warning,
 )
 from azra_api.equipment.models import (
@@ -216,9 +220,12 @@ def create_revision(
             design_basis=dict(old_config.design_basis),
         )
     )
+    new_ids: dict[uuid.UUID, uuid.UUID] = {}
     for s in old_snapshots:
+        new_ids[s.id] = uuid.uuid4()
         db.add(
             ProjectEquipmentSnapshot(
+                id=new_ids[s.id],
                 organization_id=s.organization_id,
                 project_id=s.project_id,
                 design_revision_id=rev.id,
@@ -236,6 +243,25 @@ def create_revision(
                 quantity=s.quantity,
                 tag=s.tag,
                 notes=s.notes,
+            )
+        )
+    db.flush()
+    for st in strings_of(db, latest):
+        db.add(
+            PvString(
+                organization_id=st.organization_id,
+                project_id=st.project_id,
+                design_revision_id=rev.id,
+                created_by=actor.id,
+                lineage_id=st.lineage_id,
+                inverter_snapshot_id=new_ids[st.inverter_snapshot_id],
+                module_snapshot_id=new_ids[st.module_snapshot_id],
+                mppt_number=st.mppt_number,
+                modules_per_string=st.modules_per_string,
+                parallel_string_count=st.parallel_string_count,
+                orientation_group=st.orientation_group,
+                tilt_degrees=st.tilt_degrees,
+                notes=st.notes,
             )
         )
     record_activity(
@@ -438,6 +464,170 @@ def remove_snapshot(
     db.delete(snap)
 
 
+def snapshots_of(db: Session, rev: DesignRevision) -> list[ProjectEquipmentSnapshot]:
+    return _snapshots(db, rev)
+
+
+def configuration_of(db: Session, rev: DesignRevision) -> PvSystemConfiguration:
+    return _configuration(db, rev)
+
+
+# ---- strings ------------------------------------------------------------------------------
+
+
+def strings_of(db: Session, rev: DesignRevision) -> list[PvString]:
+    return list(
+        db.scalars(
+            select(PvString)
+            .where(
+                PvString.design_revision_id == rev.id,
+                PvString.organization_id == rev.organization_id,
+            )
+            .order_by(PvString.created_at, PvString.id)
+        )
+    )
+
+
+def _snapshot_of_type(
+    db: Session, rev: DesignRevision, snapshot_id: uuid.UUID, kind: EquipmentType
+) -> ProjectEquipmentSnapshot:
+    snap = db.scalar(
+        select(ProjectEquipmentSnapshot).where(
+            ProjectEquipmentSnapshot.id == snapshot_id,
+            ProjectEquipmentSnapshot.design_revision_id == rev.id,
+            ProjectEquipmentSnapshot.organization_id == rev.organization_id,
+        )
+    )
+    if snap is None or snap.equipment_type != kind:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"Choose a {kind.value} that is part of this revision.",
+        )
+    return snap
+
+
+def add_string(
+    db: Session,
+    *,
+    project: Project,
+    rev: DesignRevision,
+    actor: User,
+    body: StringIn,
+    ip: str | None,
+) -> PvString:
+    require_draft(rev)
+    inverter = _snapshot_of_type(db, rev, body.inverter_snapshot_id, EquipmentType.INVERTER)
+    module = _snapshot_of_type(db, rev, body.module_snapshot_id, EquipmentType.MODULE)
+    row = PvString(
+        organization_id=project.organization_id,
+        project_id=project.id,
+        design_revision_id=rev.id,
+        created_by=actor.id,
+        **body.model_dump(),
+    )
+    db.add(row)
+    db.flush()
+    record_activity(
+        db,
+        project,
+        actor,
+        "design.strings_changed",
+        f"{rev.revision_code}: added {body.parallel_string_count} x {body.modules_per_string}"
+        f" modules on MPPT {body.mppt_number} of {inverter.manufacturer_snapshot}"
+        f" {inverter.model_snapshot} ({module.manufacturer_snapshot} {module.model_snapshot})",
+        {"revision_id": str(rev.id), "string_id": str(row.id)},
+        ip=ip,
+        audit_too=False,
+    )
+    return row
+
+
+def get_string_or_404(db: Session, rev: DesignRevision, string_id: uuid.UUID) -> PvString:
+    row = db.scalar(
+        select(PvString).where(
+            PvString.id == string_id,
+            PvString.design_revision_id == rev.id,
+            PvString.organization_id == rev.organization_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "String not found.")
+    return row
+
+
+def update_string(
+    db: Session,
+    *,
+    project: Project,
+    rev: DesignRevision,
+    actor: User,
+    row: PvString,
+    body: StringUpdate,
+    ip: str | None,
+) -> None:
+    require_draft(rev)
+    changes = body.model_dump(exclude_unset=True)
+    for key in ("mppt_number", "modules_per_string", "parallel_string_count"):
+        if key in changes and changes[key] is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{key} cannot be empty.")
+    for key, value in changes.items():
+        setattr(row, key, value)
+    record_activity(
+        db,
+        project,
+        actor,
+        "design.strings_changed",
+        f"{rev.revision_code}: string layout updated",
+        {"revision_id": str(rev.id), "string_id": str(row.id), "fields": sorted(changes)},
+        ip=ip,
+        audit_too=False,
+    )
+
+
+def remove_string(
+    db: Session,
+    *,
+    project: Project,
+    rev: DesignRevision,
+    actor: User,
+    row: PvString,
+    ip: str | None,
+) -> None:
+    require_draft(rev)
+    record_activity(
+        db,
+        project,
+        actor,
+        "design.strings_changed",
+        f"{rev.revision_code}: string group removed",
+        {"revision_id": str(rev.id), "string_id": str(row.id)},
+        ip=ip,
+        audit_too=False,
+    )
+    db.delete(row)
+
+
+def _string_out(row: PvString, labels: dict[uuid.UUID, str]) -> StringOut:
+    return StringOut(
+        id=row.id,
+        inverter_snapshot_id=row.inverter_snapshot_id,
+        inverter_label=labels.get(row.inverter_snapshot_id, "?"),
+        module_snapshot_id=row.module_snapshot_id,
+        module_label=labels.get(row.module_snapshot_id, "?"),
+        mppt_number=row.mppt_number,
+        modules_per_string=row.modules_per_string,
+        parallel_string_count=row.parallel_string_count,
+        orientation_group=row.orientation_group,
+        tilt_degrees=_plain(row.tilt_degrees),
+        notes=row.notes,
+    )
+
+
+def snapshot_label(s: ProjectEquipmentSnapshot) -> str:
+    base = f"{s.manufacturer_snapshot} {s.model_snapshot}"
+    return f"{s.tag}: {base}" if s.tag else base
+
+
 # ---- output -------------------------------------------------------------------------------
 
 
@@ -590,11 +780,13 @@ def detail(db: Session, project: Project, rev: DesignRevision) -> RevisionOut:
     config = _configuration(db, rev)
     people = _people(db, {rev.created_by})
     base = _summary(rev, len(snaps), people)
+    labels = {s.id: snapshot_label(s) for s in snaps}
     return RevisionOut(
         **base.model_dump(),
         editable=rev.status == RevisionStatus.DRAFT,
         configuration=_config_out(config),
         equipment=[_snapshot_out(s) for s in snaps],
+        strings=[_string_out(r, labels) for r in strings_of(db, rev)],
         warnings=warnings_for(project, config, snaps),
     )
 

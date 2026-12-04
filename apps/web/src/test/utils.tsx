@@ -55,6 +55,8 @@ const PROJECT_ADMIN: Permission[] = [
   "equipment.verify",
   "design.read",
   "design.edit",
+  "calculations.read",
+  "calculations.run",
 ];
 
 const PERMS: Record<string, Permission[]> = {
@@ -89,6 +91,8 @@ const PERMS: Record<string, Permission[]> = {
     "equipment.verify",
     "design.read",
     "design.edit",
+    "calculations.read",
+    "calculations.run",
   ],
   cad_designer: [
     "members.read",
@@ -100,6 +104,7 @@ const PERMS: Record<string, Permission[]> = {
     "equipment.read",
     "equipment.manage",
     "design.read",
+    "calculations.read",
   ],
   client_viewer: ["org.read"],
 };

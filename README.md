@@ -161,6 +161,18 @@ Details: [ADR 0002](docs/architecture/decisions/0002-authentication-sessions-and
 - Warnings ("engineer review required") list missing equipment, missing ratings, unverified
   equipment and missing design temperatures. Nothing is calculated yet.
 
+## Calculations (Sprint 4)
+
+- **String layout** per design revision: which modules, how many per string, on which inverter
+  input (MPPT).
+- **PV string calculation**: temperature-corrected voltages, allowed string lengths, MPPT voltage
+  and inverter power checks, DC capacity and DC/AC ratio, using only values from the revision.
+  Every result shows its formula, units and inputs. Checks that need country rules (currents,
+  fuses, ratio limits) say **NOT CHECKED** until verified rule packs exist.
+- Every run is stored permanently with its exact inputs and engine version, flagged when inputs
+  change afterwards, and can be re-checked for reproducibility.
+- A PASS is a calculation check, never an approval.
+
 ## Configuration
 
 All settings come from environment variables, documented in [`.env.example`](.env.example).
