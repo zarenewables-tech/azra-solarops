@@ -126,3 +126,35 @@ def test_client_permissions(harness: ApiHarness) -> None:
         sales.post(f"/api/v1/organizations/{org}/clients", json={"company_name": "Y"}).status_code
         == 201
     )
+
+
+def test_database_allows_only_one_primary_contact(
+    harness: ApiHarness, api_settings: object
+) -> None:
+    """Defence in depth for concurrent requests: the database itself refuses a second primary."""
+    import pytest
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import IntegrityError
+
+    owner, me = harness.signup("owner@dbprimary.example.com", "DB Primary Org")
+    org = _org(me)
+    client = owner.post(
+        f"/api/v1/organizations/{org}/clients",
+        json={"company_name": "Synthetic", "contacts": [{"name": "A", "is_primary": True}]},
+    ).json()
+    engine = create_engine(api_settings.database_url.get_secret_value())  # type: ignore[attr-defined]
+    try:
+        with (
+            pytest.raises(IntegrityError, match="uq_client_contacts_one_primary"),
+            engine.begin() as conn,
+        ):
+            conn.execute(
+                text(
+                    "INSERT INTO client_contacts (id, organization_id, client_id, name, is_primary,"
+                    " notification_preferences) VALUES (gen_random_uuid(), :org, :client, 'B',"
+                    " true, '{}')"
+                ),
+                {"org": org, "client": client["id"]},
+            )
+    finally:
+        engine.dispose()

@@ -59,7 +59,7 @@ make check
   ruff check .                → All checks passed!
   ruff format --check .       → clean
   mypy (strict)               → Success: no issues found in 55 source files
-  pytest                      → 153 passed, 1 deselected (integration) in ~28 s
+  pytest                      → 155 passed, 1 deselected (integration) in ~29 s
   web lint / format / types   → clean
   vitest                      → 25 passed (4 files)
   vite build                  → built

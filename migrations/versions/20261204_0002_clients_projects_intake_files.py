@@ -672,6 +672,21 @@ def upgrade() -> None:
         unique=False,
     )
 
+    op.create_index(
+        "uq_client_contacts_one_primary",
+        "client_contacts",
+        ["client_id"],
+        unique=True,
+        postgresql_where=sa.text("is_primary"),
+    )
+    op.create_index(
+        "uq_files_supersedes_file_id",
+        "files",
+        ["supersedes_file_id"],
+        unique=True,
+        postgresql_where=sa.text("supersedes_file_id IS NOT NULL"),
+    )
+
     # The project timeline is append-only: block UPDATE and DELETE at the database level.
     op.execute(
         """
@@ -694,6 +709,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS project_activity_append_only ON project_activity_events")
     op.execute("DROP FUNCTION IF EXISTS project_activity_block_change()")
+    op.drop_index("uq_files_supersedes_file_id", table_name="files", if_exists=True)
+    op.drop_index("uq_client_contacts_one_primary", table_name="client_contacts", if_exists=True)
     op.drop_index(op.f("ix_project_deliverables_project_id"), table_name="project_deliverables")
     op.drop_index(
         op.f("ix_project_deliverables_organization_id"), table_name="project_deliverables"

@@ -194,3 +194,35 @@ def test_datasheet_link_must_be_a_file_of_the_project(harness: ApiHarness) -> No
     r = link(own_file["id"])
     assert r.status_code == 200
     assert r.json()["equipment_intake"]["inverter"]["datasheet_file_id"] == own_file["id"]
+
+
+def test_database_allows_only_one_successor_per_file(
+    harness: ApiHarness, api_settings: Settings
+) -> None:
+    """Defence in depth for concurrent uploads: a file cannot be superseded twice."""
+    import pytest
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import IntegrityError
+
+    owner, _, url = _setup(harness)
+    v1 = owner.upload(url, "a.pdf", PDF_BYTES, {"category": "other"}).json()
+    owner.upload(url, "b.pdf", PDF_BYTES, {"category": "other", "supersedes_file_id": v1["id"]})
+    engine = create_engine(api_settings.database_url.get_secret_value())
+    try:
+        with (
+            pytest.raises(IntegrityError, match="uq_files_supersedes_file_id"),
+            engine.begin() as conn,
+        ):
+            conn.execute(
+                text(
+                    "INSERT INTO files (id, organization_id, project_id, storage_key,"
+                    " original_filename, mime_type, size_bytes, sha256, category, version,"
+                    " supersedes_file_id, malware_scan_status, retention_status)"
+                    " SELECT gen_random_uuid(), organization_id, project_id, 'dup-key', 'c.pdf',"
+                    " mime_type, size_bytes, sha256, category, 2, id, 'not_scanned', 'active'"
+                    " FROM files WHERE id = :id"
+                ),
+                {"id": v1["id"]},
+            )
+    finally:
+        engine.dispose()

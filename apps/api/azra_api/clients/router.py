@@ -36,10 +36,14 @@ CanReadClients = Annotated[OrgContext, Depends(require_permission(Permission.CLI
 CanManageClients = Annotated[OrgContext, Depends(require_permission(Permission.CLIENTS_MANAGE))]
 
 
-def get_client_or_404(db: Session, org_id: uuid.UUID, client_id: uuid.UUID) -> Client:
-    client = db.scalar(
-        select(Client).where(Client.id == client_id, Client.organization_id == org_id)
-    )
+def get_client_or_404(
+    db: Session, org_id: uuid.UUID, client_id: uuid.UUID, *, lock: bool = False
+) -> Client:
+    stmt = select(Client).where(Client.id == client_id, Client.organization_id == org_id)
+    if lock:
+        # Serialises contact changes per client so "one primary contact" holds under concurrency.
+        stmt = stmt.with_for_update()
+    client = db.scalar(stmt)
     if client is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found.")
     return client
@@ -242,12 +246,12 @@ def add_contact(
     ctx: CanManageClients,
     db: DbSession,
 ) -> ContactOut:
-    client = get_client_or_404(db, ctx.organization.id, client_id)
+    client = get_client_or_404(db, ctx.organization.id, client_id, lock=True)
+    if body.is_primary:
+        _clear_primary(db, client, keep=None)
     contact = _new_contact(client, body, ctx.user.id)
     db.add(contact)
     db.flush()
-    if contact.is_primary:
-        _clear_primary(db, client, keep=contact.id)
     audit.record(
         db,
         "client.contact_added",
@@ -272,7 +276,7 @@ def update_contact(
     ctx: CanManageClients,
     db: DbSession,
 ) -> ContactOut:
-    client = get_client_or_404(db, ctx.organization.id, client_id)
+    client = get_client_or_404(db, ctx.organization.id, client_id, lock=True)
     contact = _contact_or_404(db, client, contact_id)
     changes = body.model_dump(exclude_unset=True)
     for required in ("name", "is_primary", "notification_preferences"):
@@ -280,10 +284,10 @@ def update_contact(
             changes.pop(required, None)
     if changes.get("email"):
         changes["email"] = str(changes["email"]).lower()
-    for key, value in changes.items():
-        setattr(contact, key, value)
     if changes.get("is_primary"):
         _clear_primary(db, client, keep=contact.id)
+    for key, value in changes.items():
+        setattr(contact, key, value)
     if changes:
         audit.record(
             db,

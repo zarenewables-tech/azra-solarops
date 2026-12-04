@@ -6,7 +6,7 @@ import uuid
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import Boolean, ForeignKey, String, Text
+from sqlalchemy import Boolean, ForeignKey, Index, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -41,6 +41,15 @@ class Client(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
 
 class ClientContact(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
     __tablename__ = "client_contacts"
+    __table_args__ = (
+        # At most one primary contact per client, enforced by the database.
+        Index(
+            "uq_client_contacts_one_primary",
+            "client_id",
+            unique=True,
+            postgresql_where=text("is_primary"),
+        ),
+    )
 
     client_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("clients.id", ondelete="CASCADE"), index=True

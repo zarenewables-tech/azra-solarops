@@ -6,7 +6,7 @@ from __future__ import annotations
 import uuid
 from enum import StrEnum
 
-from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -45,7 +45,16 @@ class RetentionStatus(StrEnum):
 
 class StoredFile(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
     __tablename__ = "files"
-    __table_args__ = (Index("ix_files_project_created", "project_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_files_project_created", "project_id", "created_at"),
+        # A file can be superseded by at most one newer version.
+        Index(
+            "uq_files_supersedes_file_id",
+            "supersedes_file_id",
+            unique=True,
+            postgresql_where=text("supersedes_file_id IS NOT NULL"),
+        ),
+    )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="RESTRICT")

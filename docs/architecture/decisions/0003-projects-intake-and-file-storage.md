@@ -34,7 +34,10 @@ compliance not verified” and that a reviewer acknowledges this.
    a content signature check; macro-enabled OOXML and archives are refused; the stored MIME type
    comes from the allow-list. Downloads are attachments with `nosniff` and `no-store`, and are
    audited. Malware scanning is not available yet: every file is marked `not_scanned`.
-7. **Timeline is append-only.** `project_activity_events` has a trigger that rejects UPDATE/DELETE,
+7. **Concurrency invariants are enforced by the database.** Partial unique indexes allow one
+   primary contact per client and one successor per file; the API also takes row locks on the
+   client / superseded file so concurrent requests fail cleanly instead of racing.
+8. **Timeline is append-only.** `project_activity_events` has a trigger that rejects UPDATE/DELETE,
    like `audit_logs`.
 
 ## Deviations from the blueprint

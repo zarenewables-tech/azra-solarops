@@ -86,15 +86,21 @@ def _out(f: StoredFile, uploader: User | None) -> FileOut:
 
 
 def _file_or_404(
-    db: Session, org_id: uuid.UUID, project_id: uuid.UUID, file_id: uuid.UUID
+    db: Session,
+    org_id: uuid.UUID,
+    project_id: uuid.UUID,
+    file_id: uuid.UUID,
+    *,
+    lock: bool = False,
 ) -> StoredFile:
-    stored = db.scalar(
-        select(StoredFile).where(
-            StoredFile.id == file_id,
-            StoredFile.project_id == project_id,
-            StoredFile.organization_id == org_id,
-        )
+    stmt = select(StoredFile).where(
+        StoredFile.id == file_id,
+        StoredFile.project_id == project_id,
+        StoredFile.organization_id == org_id,
     )
+    if lock:
+        stmt = stmt.with_for_update()
+    stored = db.scalar(stmt)
     if stored is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found.")
     return stored
@@ -167,7 +173,8 @@ def upload_file(
 
     previous: StoredFile | None = None
     if supersedes_file_id is not None:
-        previous = _file_or_404(db, ctx.organization.id, project.id, supersedes_file_id)
+        # Row lock: two concurrent "new version of X" uploads cannot both supersede X.
+        previous = _file_or_404(db, ctx.organization.id, project.id, supersedes_file_id, lock=True)
         if previous.superseded_by_file_id is not None:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
