@@ -44,6 +44,29 @@ class Settings(BaseSettings):
     git_commit: str = "unknown"
     health_check_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
 
+    # ---- Web / sessions (Sprint 1) ----
+    web_base_url: str = "http://localhost:8080"
+    session_cookie_secure: bool = False
+    session_ttl_hours: int = Field(default=168, ge=1, le=24 * 90)
+    session_idle_minutes: int = Field(default=720, ge=5)
+    invite_ttl_hours: int = Field(default=168, ge=1, le=24 * 30)
+    password_reset_ttl_minutes: int = Field(default=60, ge=5, le=24 * 60)
+    allow_self_signup: bool = True
+
+    # ---- Rate limits (per client IP unless stated) ----
+    rate_limit_login_per_minute: int = Field(default=10, ge=1)
+    rate_limit_signup_per_hour: int = Field(default=10, ge=1)
+    rate_limit_password_reset_per_hour: int = Field(default=5, ge=1)
+
+    # ---- Email ----
+    mail_backend: Literal["smtp", "memory", "disabled"] = "smtp"
+    mail_from: str = "Azra SolarOps <no-reply@azra-solarops.local>"
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_starttls: bool = False
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
@@ -64,7 +87,18 @@ class Settings(BaseSettings):
             if "*" in self.cors_origins:
                 msg = "CORS_ORIGINS must not contain '*' in staging/production."
                 raise ValueError(msg)
+            if not self.session_cookie_secure:
+                msg = "SESSION_COOKIE_SECURE must be true in staging/production."
+                raise ValueError(msg)
+            if self.mail_backend == "memory":
+                msg = "MAIL_BACKEND=memory is for tests only."
+                raise ValueError(msg)
         return self
+
+    @property
+    def trusted_origins(self) -> set[str]:
+        """Origins allowed to make state-changing browser requests."""
+        return {*self.cors_origins, self.web_base_url.rstrip("/")}
 
     @property
     def is_deployed(self) -> bool:

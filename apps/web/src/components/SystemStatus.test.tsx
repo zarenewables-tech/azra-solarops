@@ -107,6 +107,6 @@ describe("SystemStatus", () => {
     });
     renderStatus();
 
-    expect(await screen.findByText("API unavailable: API returned HTTP 500.")).toBeInTheDocument();
+    expect(await screen.findByText("API unavailable: boom")).toBeInTheDocument();
   });
 });

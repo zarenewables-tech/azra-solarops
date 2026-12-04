@@ -8,6 +8,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from azra_api.core.config import get_settings
+from azra_api.db import models as _models  # noqa: F401  (registers tables)
 from azra_api.db.base import Base
 
 config = context.config

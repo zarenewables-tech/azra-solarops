@@ -1,38 +1,41 @@
-import { SystemStatus } from "./components/SystemStatus";
+import { Link, Route, Routes } from "react-router";
+
+import { AppLayout } from "./pages/AppLayout";
+import { AuditPage } from "./pages/AuditPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { InvitePage } from "./pages/InvitePage";
+import { LoginPage } from "./pages/LoginPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordResetPages";
+import { SettingsPage } from "./pages/SettingsPage";
+import { SignupPage } from "./pages/SignupPage";
+import { TeamPage } from "./pages/TeamPage";
+
+function NotFound() {
+  return (
+    <div className="p-8">
+      <h1 className="text-lg font-semibold">Page not found</h1>
+      <Link to="/" className="underline">
+        Go to the dashboard
+      </Link>
+    </div>
+  );
+}
 
 export function App() {
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
-          <h1 className="text-xl font-bold tracking-tight">Azra SolarOps</h1>
-          <span className="text-sm text-slate-500">Sprint 0 · foundation</span>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
-        <SystemStatus />
-
-        <section
-          aria-labelledby="engineering-notice-heading"
-          className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950"
-        >
-          <h2 id="engineering-notice-heading" className="font-semibold">
-            Engineering responsibility
-          </h2>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-            <li>This platform assists design production. It is not the engineer of record.</li>
-            <li>A calculation PASS is not an authority approval or a complete design review.</li>
-            <li>
-              Adopted codes, utility, AHJ and DISCOM requirements must be verified for each site and
-              submission date.
-            </li>
-            <li>
-              Every issued package requires sign-off by the organisation's authorised engineer.
-            </li>
-          </ul>
-        </section>
-      </main>
-    </div>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/invite" element={<InvitePage />} />
+      <Route element={<AppLayout />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="team" element={<TeamPage />} />
+        <Route path="settings" element={<SettingsPage />} />
+        <Route path="audit" element={<AuditPage />} />
+      </Route>
+      <Route path="*" element={<NotFound />} />
+    </Routes>
   );
 }

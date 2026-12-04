@@ -21,7 +21,25 @@ CallNext = Callable[[Request], Awaitable[Response]]
 logger = logging.getLogger(__name__)
 
 
+_UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
 def install_middleware(app: FastAPI) -> None:
+    @app.middleware("http")
+    async def origin_check_middleware(request: Request, call_next: CallNext) -> Response:
+        """Reject cross-site state-changing browser requests (CSRF defence in depth).
+
+        Browsers always send Origin on cross-site POST/PUT/PATCH/DELETE. Requests without it
+        (server-to-server, curl) still need a valid session + CSRF token for any write that
+        requires sign-in.
+        """
+        origin = request.headers.get("origin")
+        if request.method in _UNSAFE_METHODS and origin:
+            trusted: set[str] = request.app.state.settings.trusted_origins
+            if origin.rstrip("/") not in trusted:
+                return JSONResponse({"detail": "Request origin not allowed."}, status_code=403)
+        return await call_next(request)
+
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next: CallNext) -> Response:
         incoming = request.headers.get(REQUEST_ID_HEADER, "")

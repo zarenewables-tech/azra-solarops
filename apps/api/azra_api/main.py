@@ -15,9 +15,11 @@ from redis import Redis
 from azra_api import __version__
 from azra_api.api.v1 import router as v1_router
 from azra_api.core.config import Settings, get_settings
+from azra_api.core.email import Mailer
 from azra_api.core.logging import configure_logging
 from azra_api.core.middleware import REQUEST_ID_HEADER, install_middleware
-from azra_api.db.session import build_engine
+from azra_api.core.ratelimit import RateLimiter
+from azra_api.db.session import build_engine, build_session_factory
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -32,6 +34,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             socket_connect_timeout=settings.health_check_timeout_seconds,
             socket_timeout=settings.health_check_timeout_seconds,
         )
+        app.state.session_factory = build_session_factory(app.state.db_engine)
+        app.state.rate_limiter = RateLimiter(app.state.redis)
         try:
             yield
         finally:
@@ -52,10 +56,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "Authorization", REQUEST_ID_HEADER, "Idempotency-Key"],
+        allow_headers=[
+            "Content-Type",
+            "Authorization",
+            REQUEST_ID_HEADER,
+            "Idempotency-Key",
+            "X-CSRF-Token",
+        ],
         expose_headers=[REQUEST_ID_HEADER],
     )
     app.state.settings = settings
+    app.state.mailer = Mailer(settings)
     install_middleware(app)
     app.include_router(v1_router)
     return app

@@ -37,6 +37,8 @@ jobs:
       APP_ENV: test
       DATABASE_URL: postgresql+psycopg://azra:azra_ci_password@localhost:5432/azra_solarops
       REDIS_URL: redis://localhost:6379/0
+      TEST_DATABASE_URL: postgresql+psycopg://azra:azra_ci_password@localhost:5432/azra_test
+      TEST_REDIS_URL: redis://localhost:6379/15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -50,7 +52,7 @@ jobs:
         run: uv run ruff format --check .
       - name: Type check (mypy --strict)
         run: uv run mypy
-      - name: Unit tests
+      - name: Unit and API tests (PostgreSQL + Redis)
         run: uv run pytest --cov=azra_api --cov-report=term-missing
       - name: Migrations apply cleanly
         run: uv run alembic upgrade head && uv run alembic check
@@ -93,6 +95,22 @@ jobs:
           curl --fail --silent --show-error http://localhost:8000/api/v1/health/ready
           curl --fail --silent --show-error http://localhost:8080/healthz
           curl --fail --silent --show-error http://localhost:8080/api/v1/health/ready
+      - name: Sign-up and invitation smoke test through nginx
+        run: |
+          set -euo pipefail
+          jar=$(mktemp)
+          curl --fail --silent --show-error -c "$jar" -b "$jar" \
+            -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' \
+            -d '{"full_name":"CI Owner","email":"owner@ci.example.com","password":"ci-smoke-password-1","organization_name":"CI EPC","country_code":"IN","timezone":"Asia/Kolkata","accept_terms":true}' \
+            http://localhost:8080/api/v1/auth/signup -o me.json
+          org=$(python3 -c "import json; print(json.load(open('me.json'))['memberships'][0]['organization']['id'])")
+          csrf=$(awk '$6 == "azra_csrf" {print $7}' "$jar")
+          curl --fail --silent --show-error -c "$jar" -b "$jar" \
+            -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' -H "X-CSRF-Token: $csrf" \
+            -d '{"email":"eng@ci.example.com","role":"design_engineer"}' \
+            "http://localhost:8080/api/v1/organizations/$org/invitations"
+          sleep 2
+          curl --fail --silent http://localhost:8025/api/v1/messages | python3 -c "import json,sys; assert json.load(sys.stdin)['total'] == 1, 'invitation email not delivered'"
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color

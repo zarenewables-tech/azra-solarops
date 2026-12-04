@@ -23,11 +23,31 @@ def test_deployed_env_rejects_short_secret() -> None:
 
 def test_deployed_env_rejects_wildcard_cors() -> None:
     with pytest.raises(ValidationError, match="CORS_ORIGINS"):
-        Settings(app_env="production", secret_key=STRONG_SECRET, cors_origins="*")
+        Settings(
+            app_env="production",
+            secret_key=STRONG_SECRET,
+            session_cookie_secure=True,
+            cors_origins="*",
+        )
+
+
+def test_deployed_env_requires_secure_cookies() -> None:
+    with pytest.raises(ValidationError, match="SESSION_COOKIE_SECURE"):
+        Settings(app_env="production", secret_key=STRONG_SECRET, session_cookie_secure=False)
+
+
+def test_deployed_env_rejects_memory_mail_backend() -> None:
+    with pytest.raises(ValidationError, match="MAIL_BACKEND"):
+        Settings(
+            app_env="staging",
+            secret_key=STRONG_SECRET,
+            session_cookie_secure=True,
+            mail_backend="memory",
+        )
 
 
 def test_deployed_env_accepts_strong_secret() -> None:
-    settings = Settings(app_env="production", secret_key=STRONG_SECRET)
+    settings = Settings(app_env="production", secret_key=STRONG_SECRET, session_cookie_secure=True)
 
     assert settings.is_deployed
 

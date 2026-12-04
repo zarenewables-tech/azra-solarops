@@ -16,15 +16,19 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 **Done when:** a developer can clone, configure `.env`, run Docker Compose and open web/API health checks.
 
-## Sprint 1 — Identity, tenancy and permissions
+## Sprint 1 — Identity, tenancy and permissions ✅
 
-- [ ] Decide authentication approach (server-side sessions vs OIDC provider) — owner input needed
-- [ ] Tables: organizations, users, organization_memberships, role_permissions, audit_logs
-- [ ] Authentication, password reset, invite flow, MFA option for owners/admins
-- [ ] RBAC for the 12 roles in blueprint section 6; organisation-scoped APIs
-- [ ] CSRF protection and rate limiting on auth endpoints
-- [ ] Audit logging foundation
-- [ ] Tenant-isolation automated tests (API, service, database, file layers)
+- [x] Authentication approach: server-side sessions (ADR 0002)
+- [x] Tables: organizations, users, organization_memberships, invitations, auth_sessions, password_reset_tokens, audit_logs
+- [~] `role_permissions` table — replaced by a tested code matrix (ADR 0002)
+- [x] Sign-up, sign-in, sign-out, password reset, invite and accept flows (API + web)
+- [ ] MFA (TOTP) option for owners/admins — deferred; column exists
+- [x] RBAC for the 11 organisation roles + platform-admin flag; organisation-scoped APIs
+- [x] CSRF protection, origin check and rate limiting on auth endpoints
+- [x] Append-only audit log (database trigger) with audit page
+- [x] Tenant-isolation tests at API and service layers; database trigger test
+- [ ] File-layer isolation tests — with file uploads in Sprint 2
+- [ ] Postgres row-level security as defence in depth — Sprint 10 hardening
 
 **Done when:** two test organisations are isolated at API, database/service and file access layers.
 
