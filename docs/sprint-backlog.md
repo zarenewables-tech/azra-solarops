@@ -70,10 +70,14 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 ## Sprint 5 — Cable calculation modules
 
-- [ ] Cable catalogue and **verified** ampacity tables (from Azra-supplied sources only)
-- [ ] Derating engine; DC and single/three-phase AC voltage drop (blueprint 12)
-- [ ] Optional adiabatic short-circuit check where data supports it
-- [ ] “ampacity data unavailable — engineer selection required” path
+- [x] Cable tables per organisation: typed from a named source, source document, verification,
+      locked once verified (copy to correct); India and US kept separate (ADR 0006)
+- [ ] **Blocked on Azra:** the actual verified ampacity/resistance tables (no data is shipped)
+- [x] Derating (engineer-entered factors with sources); DC and single/three-phase AC voltage drop (blueprint 12)
+- [x] Optional adiabatic short-circuit check where data supports it
+- [x] “ampacity data unavailable — engineer selection required” path
+- [x] Cable runs per revision (copied forward, locked with the revision); stored, reproducible runs
+- [ ] **Blocked on Azra:** reviewer-verified cable golden cases (needed for the done-criterion)
 
 **Done when:** reviewer-verified cable test cases pass and incomplete data never produces false approval.
 

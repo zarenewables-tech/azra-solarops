@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -55,6 +55,7 @@ function makeRevision(overrides: Partial<Revision> = {}): Revision {
       },
     ],
     strings: [],
+    cable_runs: [],
     warnings: [{ code: "no_design_temperatures", message: "Design temperatures are not entered." }],
     ...overrides,
   };
@@ -273,8 +274,11 @@ describe("Calculations on the design page", () => {
         }),
     });
     renderApp(`/projects/${PID}/design`);
-    expect(await screen.findByText(/No calculation has been run/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Run calculation" }));
+    const pv = await screen.findByRole("region", { name: "PV string calculation" });
+    expect(await within(pv).findByText(/No calculation has been run/)).toBeInTheDocument();
+    // The cable panel lists only cable runs, so it stays empty.
+    const cablePanel = screen.getByRole("region", { name: "Cable calculation" });
+    await userEvent.click(within(pv).getByRole("button", { name: "Run calculation" }));
     expect(await screen.findByText("610.4 V ≤ 600 V: outside the limit.")).toBeInTheDocument();
     expect(screen.getByText(/A PASS is a calculation check only/)).toBeInTheDocument();
     expect(
@@ -285,6 +289,7 @@ describe("Calculations on the design page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Check reproducibility" }));
     expect(await screen.findByText(/identical results/)).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/pv-strings"))).toBe(true);
+    expect(within(cablePanel).getByText(/No calculation has been run/)).toBeInTheDocument();
   });
 
   it("warns when inputs changed since the stored run and hides Run without permission", async () => {

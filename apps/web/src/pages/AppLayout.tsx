@@ -88,8 +88,13 @@ export function AppLayout() {
               </NavLink>
             ) : null}
             {can("equipment.read") ? (
-              <NavLink to="/equipment" className={navClass}>
+              <NavLink to="/equipment" end className={navClass}>
                 Equipment library
+              </NavLink>
+            ) : null}
+            {can("equipment.read") ? (
+              <NavLink to="/equipment/cable-tables" className={navClass}>
+                Cable tables
               </NavLink>
             ) : null}
             {can("members.read") ? (

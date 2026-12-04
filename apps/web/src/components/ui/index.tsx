@@ -222,11 +222,21 @@ export function Card({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const headingId = useId();
   return (
-    <section className="rounded-xl bg-white p-6 shadow-sm">
+    <section
+      className="rounded-xl bg-white p-6 shadow-sm"
+      aria-labelledby={title ? headingId : undefined}
+    >
       {title || actions ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          {title ? <h2 className="text-lg font-semibold">{title}</h2> : <span />}
+          {title ? (
+            <h2 id={headingId} className="text-lg font-semibold">
+              {title}
+            </h2>
+          ) : (
+            <span />
+          )}
           {actions}
         </div>
       ) : null}

@@ -9,4 +9,5 @@ Equations must match blueprint Part E. No method is “approved” until Azra's 
 reviewed it and the associated golden cases (blueprint 25–26).
 
 - [PV string calculation](pv-strings.md) — implemented, awaiting review
+- [Cable calculation](cables.md) — implemented, awaiting review
 - [Golden case template](golden-case-template/README.md)

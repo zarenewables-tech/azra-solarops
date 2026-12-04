@@ -3,9 +3,9 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 1 (identity, tenancy and permissions).** Companies can sign up, invite their
-> team with one of 11 roles, sign in and out, reset passwords, manage members and read an audit
-> log. Each company's data is isolated. No projects, calculations or documents yet. See
+> **Status: Sprint 5 (cable calculations).** Identity and teams, clients and project intake, the
+> equipment library, design revisions, PV string calculations and cable calculations work.
+> Country rule packs, drawings, documents and engineer sign-off are not built yet. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
@@ -172,6 +172,20 @@ Details: [ADR 0002](docs/architecture/decisions/0002-authentication-sessions-and
 - Every run is stored permanently with its exact inputs and engine version, flagged when inputs
   change afterwards, and can be re-checked for reproducibility.
 - A PASS is a calculation check, never an approval.
+
+## Cable calculations (Sprint 5)
+
+- **Cable tables** (`/equipment/cable-tables`): ampacity, resistance and reactance values typed in
+  by your engineers from a named source document, kept separately for India and the US. The
+  software ships no cable data. A table is unverified (results WARNING at best) until an engineer
+  checks it against the attached source; verifying locks it, and corrections are made on a copy.
+- **Cable runs** per design revision: circuit, length, design current and its basis, voltage,
+  power factor, table and size, derating factors (each with its source), voltage-drop limit (with
+  its source) and the optional short-circuit inputs.
+- **Cable calculation**: DC and AC voltage drop, current rating after derating, candidate sizes
+  from the table and the adiabatic short-circuit check. Without a table it says "ampacity data
+  unavailable — engineer selection required". Protective-device relationships are NOT CHECKED
+  until rule packs exist. Method: [`docs/engineering-methods/cables.md`](docs/engineering-methods/cables.md).
 
 ## Configuration
 
