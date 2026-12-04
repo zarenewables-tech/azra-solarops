@@ -1,0 +1,151 @@
+import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
+
+/** Mirrors apps/api/azra_api/identity/schemas.py. */
+export type Role =
+  | "org_owner"
+  | "org_admin"
+  | "sales_estimator"
+  | "project_manager"
+  | "design_engineer"
+  | "cad_designer"
+  | "qa_checker"
+  | "approving_engineer"
+  | "client_admin"
+  | "client_viewer"
+  | "external_reviewer";
+
+export type Permission =
+  "org.read" | "org.update" | "members.read" | "members.manage" | "audit.read" | "billing.manage";
+
+export interface Organization {
+  id: string;
+  legal_name: string;
+  display_name: string;
+  registration_country: string;
+  default_currency: string;
+  timezone: string;
+  default_unit_system: "metric" | "imperial";
+}
+
+export interface MembershipSummary {
+  membership_id: string;
+  organization: Organization;
+  role: Role;
+  role_label: string;
+  permissions: Permission[];
+}
+
+export interface Me {
+  user: { id: string; email: string; full_name: string; mfa_enabled: boolean };
+  memberships: MembershipSummary[];
+}
+
+export interface Member {
+  membership_id: string;
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  role_label: string;
+  status: "active" | "suspended";
+  joined_at: string | null;
+}
+
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  role_label: string;
+  expires_at: string;
+  created_at: string;
+  email_sent: boolean | null;
+}
+
+export interface InvitationLookup {
+  organization_name: string;
+  email: string;
+  role: Role;
+  role_label: string;
+  account_exists: boolean;
+}
+
+export interface RoleInfo {
+  role: Role;
+  label: string;
+  permissions: Permission[];
+}
+
+export interface AuditEvent {
+  id: string;
+  event_type: string;
+  actor_user_id: string | null;
+  actor_email: string | null;
+  target_type: string | null;
+  target_id: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SignupInput {
+  full_name: string;
+  email: string;
+  password: string;
+  organization_name: string;
+  country_code: "IN" | "US";
+  timezone: string;
+  accept_terms: boolean;
+}
+
+export type OrganizationUpdate = Partial<
+  Pick<
+    Organization,
+    "legal_name" | "display_name" | "default_currency" | "timezone" | "default_unit_system"
+  >
+>;
+
+const org = (id: string) => `/api/v1/organizations/${encodeURIComponent(id)}`;
+
+export const identityApi = {
+  me: async (signal?: AbortSignal) =>
+    (await apiGet<Me>("/api/v1/auth/me", signal ? { signal } : {})).data,
+  login: (email: string, password: string) =>
+    apiPost<Me>("/api/v1/auth/login", { email, password }),
+  signup: (input: SignupInput) => apiPost<Me>("/api/v1/auth/signup", input),
+  logout: () => apiPost<undefined>("/api/v1/auth/logout"),
+  requestPasswordReset: (email: string) =>
+    apiPost<{ detail: string }>("/api/v1/auth/password-reset", { email }),
+  confirmPasswordReset: (token: string, new_password: string) =>
+    apiPost<undefined>("/api/v1/auth/password-reset/confirm", { token, new_password }),
+  lookupInvitation: async (token: string) =>
+    (
+      await apiGet<InvitationLookup>(
+        `/api/v1/invitations/lookup?token=${encodeURIComponent(token)}`,
+      )
+    ).data,
+  acceptInvitation: (token: string, full_name?: string, password?: string) =>
+    apiPost<Me>("/api/v1/invitations/accept", { token, full_name, password }),
+
+  updateOrganization: (orgId: string, body: OrganizationUpdate) =>
+    apiPatch<Organization>(org(orgId), body),
+  roles: async (orgId: string) => (await apiGet<RoleInfo[]>(`${org(orgId)}/roles`)).data,
+  members: async (orgId: string) => (await apiGet<Member[]>(`${org(orgId)}/members`)).data,
+  updateMember: (
+    orgId: string,
+    membershipId: string,
+    body: { role?: Role; status?: Member["status"] },
+  ) => apiPatch<Member>(`${org(orgId)}/members/${membershipId}`, body),
+  removeMember: (orgId: string, membershipId: string) =>
+    apiDelete(`${org(orgId)}/members/${membershipId}`),
+  invitations: async (orgId: string) =>
+    (await apiGet<Invitation[]>(`${org(orgId)}/invitations`)).data,
+  invite: (orgId: string, email: string, role: Role) =>
+    apiPost<Invitation>(`${org(orgId)}/invitations`, { email, role }),
+  revokeInvitation: (orgId: string, invitationId: string) =>
+    apiDelete(`${org(orgId)}/invitations/${invitationId}`),
+  auditLogs: async (orgId: string, before?: string) =>
+    (
+      await apiGet<AuditEvent[]>(
+        `${org(orgId)}/audit-logs?limit=50${before ? `&before=${before}` : ""}`,
+      )
+    ).data,
+};

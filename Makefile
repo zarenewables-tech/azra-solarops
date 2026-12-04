@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 WEB := apps/web
 
-.PHONY: help setup env api web lint format typecheck test test-integration web-check check up down logs migrate
+.PHONY: help setup env deps api web lint format typecheck test test-integration web-check check up down logs migrate
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -13,6 +13,9 @@ env: ## Create .env from .env.example if missing
 setup: env ## Install Python and web dependencies
 	uv sync
 	cd $(WEB) && npm ci
+
+deps: ## Start PostgreSQL, Redis and Mailpit (needed by the API and its tests)
+	docker compose up -d --wait postgres redis mailpit
 
 api: ## Run the API with auto-reload on :8000 (needs postgres + redis)
 	uv run alembic upgrade head
@@ -34,7 +37,7 @@ typecheck: ## Strict type checks (mypy + tsc)
 	uv run mypy
 	cd $(WEB) && npm run typecheck
 
-test: ## Unit tests (Python + web)
+test: ## Unit and API tests (Python needs `make deps` first) + web tests
 	uv run pytest
 	cd $(WEB) && npm test
 
@@ -44,7 +47,7 @@ test-integration: ## Integration tests against running PostgreSQL + Redis
 web-check: ## Web format check and production build
 	cd $(WEB) && npm run format:check && npm run build
 
-check: ## Everything CI runs except Docker (lint, format, types, tests, build)
+check: ## Everything CI runs except Docker (run `make deps` first)
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy

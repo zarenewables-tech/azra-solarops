@@ -3,9 +3,10 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 0 (repository and engineering governance).** The repository, tooling, Docker
-> stack, health checks and CI are in place. No product features exist yet: no users, projects,
-> calculations or documents. See [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
+> **Status: Sprint 1 (identity, tenancy and permissions).** Companies can sign up, invite their
+> team with one of 11 roles, sign in and out, reset passwords, manage members and read an audit
+> log. Each company's data is isolated. No projects, calculations or documents yet. See
+> [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
 designs, permits or interconnections, and a calculation PASS is never an authority approval.
@@ -33,14 +34,15 @@ git clone <your-repo-url> azra-solarops
 cd azra-solarops
 cp .env.example .env          # local defaults work as-is
 docker compose up --build -d
-docker compose ps             # all four services should show "healthy"
+docker compose ps             # all services should show "healthy"
 ```
 
 Then open:
 
 | What | URL |
 |---|---|
-| Web app (system status page) | http://localhost:8080 |
+| Web app (sign up / sign in) | http://localhost:8080 |
+| Local email inbox (Mailpit): invitations, password resets | http://localhost:8025 |
 | Web container health | http://localhost:8080/healthz |
 | API liveness | http://localhost:8000/api/v1/health |
 | API readiness (PostgreSQL + Redis) | http://localhost:8000/api/v1/health/ready |
@@ -48,13 +50,16 @@ Then open:
 
 Stop with `docker compose down` (add `-v` to also delete the local database volume).
 
-If ports 5432, 6379, 8000 or 8080 are already used on your machine, change `POSTGRES_PORT`,
+To try it: open http://localhost:8080, choose **Create a company account**, then invite a
+colleague from **Team**. The invitation email appears in Mailpit at http://localhost:8025.
+
+If ports 5432, 6379, 8000, 8080, 8025 or 1025 are already used on your machine, change `POSTGRES_PORT`,
 `REDIS_PORT`, `API_PORT` or `WEB_PORT` in `.env`.
 
 ## Local development without Docker for the apps
 
 Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 22+, and PostgreSQL + Redis
-(easiest: `docker compose up -d postgres redis`).
+(easiest: `make deps`, which starts PostgreSQL, Redis and Mailpit in Docker).
 
 ```bash
 cp .env.example .env
@@ -75,6 +80,7 @@ cd apps/web && npm ci && npm run dev
 ## Quality checks
 
 ```bash
+make deps               # API tests use a real PostgreSQL (database azra_test) and Redis (db 15)
 make check              # what CI runs
 make test-integration   # readiness against real PostgreSQL + Redis
 ```
@@ -85,7 +91,7 @@ Individually:
 uv run ruff check .            # lint
 uv run ruff format --check .   # formatting
 uv run mypy                    # strict type checks
-uv run pytest                  # unit tests (integration tests excluded by default)
+uv run pytest                  # unit + API tests (needs `make deps`)
 uv run pytest -m integration   # integration tests
 
 cd apps/web
@@ -116,6 +122,17 @@ tests/               unit, integration, e2e, engineering_golden_cases
 infra/               Dockerfiles, nginx config, deployment notes
 docs/                architecture, ADRs, API, engineering methods, country packs, backlog
 ```
+
+## Sign-in and security (Sprint 1)
+
+- Server-side sessions in HttpOnly cookies, CSRF tokens on every signed-in write, Argon2id
+  password hashing, rate limits on sign-in, sign-up, password reset and invitations.
+- 11 organisation roles from the blueprint. The API checks permissions on every request, and
+  people outside an organisation get "not found" for anything inside it.
+- Every membership, invitation, settings and sign-in event is written to an append-only audit log.
+
+Details: [ADR 0002](docs/architecture/decisions/0002-authentication-sessions-and-rbac.md) and
+[`docs/api/README.md`](docs/api/README.md).
 
 ## Configuration
 
