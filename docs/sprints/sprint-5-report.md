@@ -51,7 +51,7 @@ vite build                         → built
 ```
 
 New tests: `tests/unit/test_cables.py` (17: hand-worked DC/1φ/3φ values, limits, missing data,
-unverified downgrade, AWG-free engine, short circuit, validation, determinism),
+unverified downgrade, short circuit, validation, determinism),
 `apps/api/tests/test_cables.py` (7: table lifecycle and locking incl. database triggers, AWG/kcmil
 conversion, copy, rejected → unverified, stored/reproducible runs, staleness, country separation,
 revision lock and copy-forward, row-in-use protection, permissions, tenant isolation), web
