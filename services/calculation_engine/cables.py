@@ -116,6 +116,10 @@ class CableInput(_In):
     @model_validator(mode="after")
     def _references(self) -> Self:
         tables = {t.ref: t for t in self.tables}
+        labels = [r.label for r in self.runs]
+        if len(labels) != len(set(labels)):
+            msg = "Every cable run needs a unique label (results are reported per label)."
+            raise ValueError(msg)
         for r in self.runs:
             if r.table_ref is None:
                 continue

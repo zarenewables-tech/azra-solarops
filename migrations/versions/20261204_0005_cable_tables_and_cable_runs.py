@@ -329,6 +329,7 @@ def upgrade() -> None:
             ondelete="RESTRICT",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_cable_runs")),
+        sa.UniqueConstraint("design_revision_id", "tag", name="uq_cable_run_tag"),
     )
     op.create_index(
         op.f("ix_cable_runs_organization_id"), "cable_runs", ["organization_id"], unique=False

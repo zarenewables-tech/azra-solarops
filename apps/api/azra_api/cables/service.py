@@ -305,6 +305,23 @@ def _validated_values(db: Session, project: Project, body: CableRunIn) -> dict[s
     return values
 
 
+def _require_unique_tag(
+    db: Session, rev: DesignRevision, tag: str, exclude: uuid.UUID | None = None
+) -> None:
+    stmt = select(CableRun.id).where(
+        CableRun.design_revision_id == rev.id,
+        CableRun.organization_id == rev.organization_id,
+        CableRun.tag == tag,
+    )
+    if exclude is not None:
+        stmt = stmt.where(CableRun.id != exclude)
+    if db.scalar(stmt) is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{rev.revision_code} already has a cable run tagged {tag}. Tags must be unique.",
+        )
+
+
 def get_row_or_404_422(db: Session, table: CableTable, row_id: uuid.UUID) -> CableTableRow:
     try:
         return get_row_or_404(db, table, row_id)
@@ -324,6 +341,7 @@ def add_cable_run(
     ip: str | None,
 ) -> CableRun:
     require_draft(rev)
+    _require_unique_tag(db, rev, body.tag)
     run = CableRun(
         organization_id=project.organization_id,
         project_id=project.id,
@@ -357,6 +375,7 @@ def replace_cable_run(
     ip: str | None,
 ) -> None:
     require_draft(rev)
+    _require_unique_tag(db, rev, body.tag, exclude=run.id)
     values = _validated_values(db, project, body)
     changed = sorted(k for k, v in values.items() if getattr(run, k) != v)
     for key in changed:

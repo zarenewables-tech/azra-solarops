@@ -124,6 +124,7 @@ class CableRun(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
     __tablename__ = "cable_runs"
     __table_args__ = (
         Index("ix_cable_runs_revision", "design_revision_id"),
+        UniqueConstraint("design_revision_id", "tag", name="uq_cable_run_tag"),
         CheckConstraint("one_way_length_m IS NULL OR one_way_length_m > 0", name="length_pos"),
         CheckConstraint("design_current_a IS NULL OR design_current_a > 0", name="current_pos"),
         CheckConstraint("nominal_voltage_v IS NULL OR nominal_voltage_v > 0", name="voltage_pos"),

@@ -265,6 +265,15 @@ def test_cable_run_validation_country_and_revision_lock(harness: ApiHarness) -> 
 
     rev = api.post(url, json=run_body(table)).json()
     cable_id = rev["cable_runs"][0]["id"]
+    # Tags are unique per revision (results and provenance are keyed by tag).
+    assert api.post(url, json=run_body(table)).status_code == 409
+    other = api.post(url, json=run_body(table, tag="C2")).json()
+    c2 = next(c for c in other["cable_runs"] if c["tag"] == "C2")["id"]
+    assert api.put(f"{url}/{c2}", json=run_body(table)).status_code == 409
+    assert (
+        api.put(f"{url}/{cable_id}", json=run_body(table, one_way_length_m="60")).status_code == 200
+    )
+    assert api.delete(f"{url}/{c2}").status_code == 204
     # A size used by a run cannot be removed from an (unverified) table.
     copy = api.post(f"{s['tables']}/{table['id']}/copy", json={"name": "Copy"}).json()
     rev2 = api.post(url, json=run_body(copy, tag="C9")).json()
