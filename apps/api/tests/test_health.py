@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Callable
 
 import pytest
@@ -8,7 +10,7 @@ from redis import Redis
 from sqlalchemy import create_engine
 
 from azra_api import __version__
-from azra_api.health import database_check, redis_check
+from azra_api.health import _timed, database_check, redis_check
 
 ClientFactory = Callable[..., TestClient]
 
@@ -54,7 +56,7 @@ def test_database_check_reports_error_without_leaking_connection_details() -> No
         "postgresql+psycopg://user:secret-password@127.0.0.1:1/db",
         connect_args={"connect_timeout": 1},
     )
-    result = database_check(engine)()
+    result = database_check(engine, 1.0)()
     engine.dispose()
 
     assert result.status == "error"
@@ -64,7 +66,7 @@ def test_database_check_reports_error_without_leaking_connection_details() -> No
 
 def test_redis_check_reports_error_when_unreachable() -> None:
     client = Redis(host="127.0.0.1", port=1, socket_connect_timeout=1)
-    result = redis_check(client)()
+    result = redis_check(client, 1.0)()
     client.close()
 
     assert result.status == "error"
@@ -78,3 +80,19 @@ def test_openapi_schema_is_published(client: TestClient) -> None:
     paths = response.json()["paths"]
     assert "/api/v1/health" in paths
     assert "/api/v1/health/ready" in paths
+
+
+def test_probe_that_never_answers_is_reported_within_deadline() -> None:
+    release = threading.Event()
+
+    def hanging_probe() -> None:
+        release.wait(5)
+
+    started = time.perf_counter()
+    result = _timed("postgres", hanging_probe, timeout_seconds=0.2)
+    elapsed = time.perf_counter() - started
+    release.set()
+
+    assert result.status == "error"
+    assert result.detail == "ProbeTimeoutError"
+    assert elapsed < 1.0

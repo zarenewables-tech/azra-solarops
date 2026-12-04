@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 
 from azra_api.core.logging import request_id_var
 
@@ -15,6 +17,8 @@ _VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9\-]{8,64}$")
 _DOCS_PATHS = ("/api/docs", "/api/redoc", "/api/openapi.json")
 
 CallNext = Callable[[Request], Awaitable[Response]]
+
+logger = logging.getLogger(__name__)
 
 
 def install_middleware(app: FastAPI) -> None:
@@ -25,6 +29,14 @@ def install_middleware(app: FastAPI) -> None:
         token = request_id_var.set(request_id)
         try:
             response = await call_next(request)
+        except Exception:
+            # Answer here rather than letting Starlette's outer handler do it, so the 500
+            # still carries the request id for log correlation. No exception text is returned.
+            logger.exception("unhandled error on %s %s", request.method, request.url.path)
+            response = JSONResponse(
+                {"detail": "Internal server error", "request_id": request_id},
+                status_code=500,
+            )
         finally:
             request_id_var.reset(token)
         response.headers[REQUEST_ID_HEADER] = request_id

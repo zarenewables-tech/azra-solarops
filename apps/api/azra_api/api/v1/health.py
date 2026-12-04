@@ -33,7 +33,8 @@ class ReadinessResponse(BaseModel):
 
 def get_dependency_checks(request: Request) -> list[DependencyCheck]:
     state = request.app.state
-    return [database_check(state.db_engine), redis_check(state.redis)]
+    timeout = state.settings.health_check_timeout_seconds
+    return [database_check(state.db_engine, timeout), redis_check(state.redis, timeout)]
 
 
 @router.get("", response_model=LivenessResponse)
