@@ -1,6 +1,9 @@
 """Import every model module so Base.metadata is complete (Alembic autogenerate, tests)."""
 
 from azra_api.audit import models as audit_models
+from azra_api.clients import models as client_models
+from azra_api.files import models as file_models
 from azra_api.identity import models as identity_models
+from azra_api.projects import models as project_models
 
-__all__ = ["audit_models", "identity_models"]
+__all__ = ["audit_models", "client_models", "file_models", "identity_models", "project_models"]

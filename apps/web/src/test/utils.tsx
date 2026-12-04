@@ -40,6 +40,18 @@ export function mockApi(routes: Record<string, Handler>): Call[] {
   return calls;
 }
 
+const PROJECT_ADMIN: Permission[] = [
+  "clients.manage",
+  "clients.read",
+  "files.read",
+  "files.upload",
+  "jurisdiction.acknowledge",
+  "projects.create",
+  "projects.read",
+  "projects.status",
+  "projects.update",
+];
+
 const PERMS: Record<string, Permission[]> = {
   org_owner: [
     "audit.read",
@@ -48,9 +60,34 @@ const PERMS: Record<string, Permission[]> = {
     "members.read",
     "org.read",
     "org.update",
+    ...PROJECT_ADMIN,
   ],
-  org_admin: ["audit.read", "members.manage", "members.read", "org.read", "org.update"],
-  design_engineer: ["members.read", "org.read"],
+  org_admin: [
+    "audit.read",
+    "members.manage",
+    "members.read",
+    "org.read",
+    "org.update",
+    ...PROJECT_ADMIN,
+  ],
+  design_engineer: [
+    "members.read",
+    "org.read",
+    "clients.read",
+    "projects.read",
+    "projects.update",
+    "files.read",
+    "files.upload",
+    "jurisdiction.acknowledge",
+  ],
+  cad_designer: [
+    "members.read",
+    "org.read",
+    "clients.read",
+    "projects.read",
+    "files.read",
+    "files.upload",
+  ],
   client_viewer: ["org.read"],
 };
 

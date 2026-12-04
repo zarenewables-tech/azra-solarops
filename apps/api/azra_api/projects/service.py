@@ -1,0 +1,745 @@
+"""Project workflow logic. Callers commit; every query is scoped to one organisation."""
+
+from __future__ import annotations
+
+import uuid
+from decimal import Decimal
+from typing import Any
+
+from fastapi import HTTPException, status
+from sqlalchemy import Integer, cast, func, select
+from sqlalchemy.orm import Session
+
+from azra_api.audit import service as audit
+from azra_api.clients.models import Client
+from azra_api.core.clock import utcnow
+from azra_api.files.models import StoredFile
+from azra_api.identity.models import (
+    MembershipStatus,
+    Organization,
+    OrganizationMembership,
+    User,
+)
+from azra_api.identity.roles import INTERNAL_ROLES
+from azra_api.projects import intake as intake_policy
+from azra_api.projects.models import (
+    CountryCode,
+    Project,
+    ProjectActivityEvent,
+    ProjectAuthorityProfile,
+    ProjectDeliverable,
+    ProjectStatus,
+    VerifiedStatus,
+)
+from azra_api.projects.schemas import (
+    AuthorityOut,
+    ClientRef,
+    DeliverableOut,
+    EquipmentIntake,
+    IndiaAuthorityDetails,
+    IntakeItemOut,
+    IntakeReport,
+    JurisdictionState,
+    PersonRef,
+    ProjectOut,
+    ProjectSummary,
+    USAuthorityDetails,
+)
+
+UNVERIFIED_LABEL = "Engineering worksheet — jurisdiction compliance not verified"
+VERIFIED_LABEL = "Jurisdiction profile verified — engineer review still required before issue"
+ACKNOWLEDGEMENT_STATEMENT = (
+    "I understand that no verified jurisdiction profile exists for this project. Outputs will "
+    f"be labelled “{UNVERIFIED_LABEL}”, and local authority, utility and code-edition "
+    "requirements must be verified manually by the responsible engineer."
+)
+_UNVERIFIED_MESSAGE = {
+    CountryCode.IN: (
+        "No verified state/DISCOM profile exists for this project. Local approvals, DISCOM "
+        "checklists and electrical-inspector applicability need manual verification."
+    ),
+    CountryCode.US: (
+        "No verified AHJ/utility profile exists for this project. The adopted NEC edition, local "
+        "amendments and utility requirements must be confirmed manually; the latest published "
+        "edition is never assumed."
+    ),
+}
+
+# Statuses that need the approving-engineer sign-off workflow (Sprint 8). Until it exists the
+# software must not let anyone mark work approved or delivered (CLAUDE.md rules 11 and 14).
+SIGNOFF_REQUIRED = frozenset({ProjectStatus.APPROVED_FOR_ISSUE, ProjectStatus.DELIVERED})
+# Statuses that start engineering work and therefore need a complete intake.
+INTAKE_GATED = frozenset(
+    {
+        ProjectStatus.READY_FOR_ENGINEERING,
+        ProjectStatus.ENGINEERING_IN_PROGRESS,
+        ProjectStatus.INTERNAL_QA,
+        ProjectStatus.CLIENT_REVIEW,
+    }
+)
+
+_KW = Decimal(1000)
+_NON_NULLABLE = frozenset(
+    {
+        "name",
+        "project_number",
+        "project_type",
+        "pm_surya_ghar_scheme",
+        "currency",
+        "unit_system",
+        "timezone",
+        "grid_connection",
+        "service_phase",
+        "equipment_intake",
+        "priority",
+        "wizard_step",
+    }
+)
+
+
+# ---- Lookups -------------------------------------------------------------------------------
+
+
+def get_project_or_404(db: Session, org_id: uuid.UUID, project_id: uuid.UUID) -> Project:
+    project = db.scalar(
+        select(Project).where(Project.id == project_id, Project.organization_id == org_id)
+    )
+    if project is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
+    return project
+
+
+def _check_client(db: Session, org_id: uuid.UUID, client_id: uuid.UUID | None) -> None:
+    if client_id is None:
+        return
+    found = db.scalar(
+        select(Client.id).where(Client.id == client_id, Client.organization_id == org_id)
+    )
+    if found is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Client not found.")
+
+
+def _check_project_manager(db: Session, org_id: uuid.UUID, user_id: uuid.UUID | None) -> None:
+    if user_id is None:
+        return
+    membership = db.scalar(
+        select(OrganizationMembership).where(
+            OrganizationMembership.organization_id == org_id,
+            OrganizationMembership.user_id == user_id,
+            OrganizationMembership.status == MembershipStatus.ACTIVE,
+        )
+    )
+    if membership is None or membership.role not in INTERNAL_ROLES:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "The project manager must be an active member of your organisation's team.",
+        )
+
+
+def _check_number_free(
+    db: Session, org_id: uuid.UUID, number: str, exclude: uuid.UUID | None = None
+) -> None:
+    stmt = select(Project.id).where(
+        Project.organization_id == org_id, func.lower(Project.project_number) == number.lower()
+    )
+    if exclude is not None:
+        stmt = stmt.where(Project.id != exclude)
+    if db.scalar(stmt) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "That project number is already in use.")
+
+
+def next_project_number(db: Session, org: Organization) -> str:
+    """PRJ-0001, PRJ-0002 ... per organisation. Caller must hold the organisation row lock."""
+    highest = db.scalar(
+        select(
+            func.max(cast(func.substring(Project.project_number, r"^PRJ-(\d{1,9})$"), Integer))
+        ).where(Project.organization_id == org.id)
+    )
+    return f"PRJ-{(int(highest or 0) + 1):04d}"
+
+
+def _lock_org(db: Session, org: Organization) -> None:
+    db.execute(select(Organization.id).where(Organization.id == org.id).with_for_update())
+
+
+# ---- Activity ------------------------------------------------------------------------------
+
+
+def record_activity(
+    db: Session,
+    project: Project,
+    actor: User | None,
+    event_type: str,
+    summary: str,
+    details: dict[str, Any] | None = None,
+    *,
+    ip: str | None = None,
+    audit_too: bool = True,
+) -> None:
+    db.add(
+        ProjectActivityEvent(
+            organization_id=project.organization_id,
+            project_id=project.id,
+            actor_user_id=actor.id if actor else None,
+            event_type=event_type,
+            summary=summary[:300],
+            details=details or {},
+            # Wall-clock time (not transaction start) keeps same-request events in order.
+            created_at=utcnow(),
+        )
+    )
+    if audit_too:
+        audit.record(
+            db,
+            event_type,
+            actor_user_id=actor.id if actor else None,
+            organization_id=project.organization_id,
+            target_type="project",
+            target_id=project.id,
+            details=details,
+            ip_address=ip,
+        )
+
+
+# ---- Create / update -----------------------------------------------------------------------
+
+
+def create_project(
+    db: Session,
+    *,
+    org: Organization,
+    actor: User,
+    data: dict[str, Any],
+    ip: str | None,
+) -> Project:
+    country = CountryCode(data["country_code"])
+    if data.get("pm_surya_ghar_scheme") and country != CountryCode.IN:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "The PM Surya Ghar scheme flag applies only to India projects.",
+        )
+    _check_client(db, org.id, data.get("client_id"))
+    _check_project_manager(db, org.id, data.get("project_manager_id"))
+    _lock_org(db, org)
+    number = data.get("project_number")
+    if number:
+        _check_number_free(db, org.id, number)
+    else:
+        number = next_project_number(db, org)
+    project = Project(
+        organization_id=org.id,
+        created_by=actor.id,
+        project_number=number,
+        name=data["name"],
+        client_id=data.get("client_id"),
+        project_type=data["project_type"],
+        country_code=country,
+        pm_surya_ghar_scheme=bool(data.get("pm_surya_ghar_scheme")),
+        currency=data["currency"],
+        unit_system=data["unit_system"],
+        timezone=data.get("timezone") or org.timezone,
+        status=ProjectStatus(data.get("status") or ProjectStatus.INTAKE),
+        priority=data["priority"],
+        project_manager_id=data.get("project_manager_id"),
+        due_date=data.get("due_date"),
+        equipment_intake={},
+        wizard_step=1,
+    )
+    db.add(project)
+    db.flush()
+    db.add(
+        ProjectAuthorityProfile(
+            organization_id=org.id,
+            project_id=project.id,
+            created_by=actor.id,
+            country_code=country,
+            details=_empty_details(country),
+        )
+    )
+    record_activity(
+        db,
+        project,
+        actor,
+        "project.created",
+        f"Project {project.project_number} created ({country.value} country pack)",
+        {"project_number": project.project_number, "country_code": country.value},
+        ip=ip,
+    )
+    return project
+
+
+def _empty_details(country: CountryCode) -> dict[str, Any]:
+    model = IndiaAuthorityDetails() if country == CountryCode.IN else USAuthorityDetails()
+    return model.model_dump(mode="json")
+
+
+def update_project(
+    db: Session,
+    *,
+    project: Project,
+    actor: User,
+    changes: dict[str, Any],
+    ip: str | None,
+) -> list[str]:
+    for key in list(changes):
+        if changes[key] is None and key in _NON_NULLABLE:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{key} cannot be empty.")
+    if changes.get("pm_surya_ghar_scheme") and project.country_code != CountryCode.IN:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "The PM Surya Ghar scheme flag applies only to India projects.",
+        )
+    if "client_id" in changes:
+        _check_client(db, project.organization_id, changes["client_id"])
+    if "project_manager_id" in changes:
+        _check_project_manager(db, project.organization_id, changes["project_manager_id"])
+    if "project_number" in changes:
+        _check_number_free(db, project.organization_id, changes["project_number"], project.id)
+    for kw_key, w_key in (
+        ("target_dc_capacity_kw", "target_dc_capacity_w"),
+        ("target_ac_capacity_kw", "target_ac_capacity_w"),
+    ):
+        if kw_key in changes:
+            value = changes.pop(kw_key)
+            changes[w_key] = None if value is None else Decimal(value) * _KW
+    if "equipment_intake" in changes:
+        equipment = EquipmentIntake.model_validate(changes["equipment_intake"])
+        _check_datasheets(db, project, equipment)
+        changes["equipment_intake"] = equipment.model_dump(mode="json")
+    changed: list[str] = []
+    for key, value in changes.items():
+        if getattr(project, key) != value:
+            setattr(project, key, value)
+            changed.append(key)
+    # Moving between wizard steps alone is not worth a timeline entry.
+    meaningful = [c for c in changed if c != "wizard_step"]
+    if meaningful:
+        record_activity(
+            db,
+            project,
+            actor,
+            "project.updated",
+            "Project details updated: " + ", ".join(_label(c) for c in sorted(meaningful)),
+            {"fields": sorted(meaningful)},
+            ip=ip,
+        )
+    return changed
+
+
+def _check_datasheets(db: Session, project: Project, equipment: EquipmentIntake) -> None:
+    ids = {
+        entry.datasheet_file_id
+        for entry in (equipment.module, equipment.inverter, equipment.battery)
+        if entry is not None and entry.datasheet_file_id is not None
+    }
+    if not ids:
+        return
+    found = set(
+        db.scalars(
+            select(StoredFile.id).where(
+                StoredFile.id.in_(ids),
+                StoredFile.project_id == project.id,
+                StoredFile.organization_id == project.organization_id,
+            )
+        )
+    )
+    if found != ids:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "A linked datasheet is not a file of this project.",
+        )
+
+
+def _label(field: str) -> str:
+    return field.removesuffix("_w").removesuffix("_id").replace("_", " ")
+
+
+# ---- Authority / jurisdiction --------------------------------------------------------------
+
+
+def get_authority(db: Session, project: Project) -> ProjectAuthorityProfile:
+    profile = db.scalar(
+        select(ProjectAuthorityProfile).where(
+            ProjectAuthorityProfile.project_id == project.id,
+            ProjectAuthorityProfile.organization_id == project.organization_id,
+        )
+    )
+    if profile is None:  # pragma: no cover - created with every project
+        profile = ProjectAuthorityProfile(
+            organization_id=project.organization_id,
+            project_id=project.id,
+            country_code=project.country_code,
+            details=_empty_details(project.country_code),
+        )
+        db.add(profile)
+        db.flush()
+    return profile
+
+
+def update_authority(
+    db: Session,
+    *,
+    project: Project,
+    actor: User,
+    india: IndiaAuthorityDetails | None,
+    us: USAuthorityDetails | None,
+    ip: str | None,
+) -> ProjectAuthorityProfile:
+    profile = get_authority(db, project)
+    if project.country_code == CountryCode.IN:
+        if us is not None or india is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "This is an India project: send India authority details only.",
+            )
+        details = india.model_dump(mode="json")
+    else:
+        if india is not None or us is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "This is a US project: send US authority details only.",
+            )
+        details = us.model_dump(mode="json")
+    if details == profile.details:
+        return profile
+    profile.details = details
+    summary = "Authority details updated"
+    if profile.unverified_acknowledged_at is not None:
+        # The acknowledgement covered the previous data; a reviewer must look again.
+        profile.unverified_acknowledged_at = None
+        profile.unverified_acknowledged_by = None
+        summary += " (jurisdiction acknowledgement cleared for re-review)"
+    record_activity(db, project, actor, "project.authority_updated", summary, ip=ip)
+    return profile
+
+
+def acknowledge_unverified(
+    db: Session, *, project: Project, actor: User, ip: str | None
+) -> ProjectAuthorityProfile:
+    profile = get_authority(db, project)
+    if profile.verified_status == VerifiedStatus.VERIFIED:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "This project already uses a verified jurisdiction profile."
+        )
+    profile.unverified_acknowledged_by = actor.id
+    profile.unverified_acknowledged_at = utcnow()
+    record_activity(
+        db,
+        project,
+        actor,
+        "project.jurisdiction_acknowledged",
+        "Unverified jurisdiction acknowledged by engineering reviewer",
+        {"statement": ACKNOWLEDGEMENT_STATEMENT},
+        ip=ip,
+    )
+    return profile
+
+
+def jurisdiction_state(
+    profile: ProjectAuthorityProfile, people: dict[uuid.UUID, PersonRef]
+) -> JurisdictionState:
+    verified = profile.verified_status == VerifiedStatus.VERIFIED
+    ack_by = profile.unverified_acknowledged_by
+    return JurisdictionState(
+        verified_status=profile.verified_status,
+        label=VERIFIED_LABEL if verified else UNVERIFIED_LABEL,
+        message="" if verified else _UNVERIFIED_MESSAGE[profile.country_code],
+        acknowledged=profile.unverified_acknowledged_at is not None,
+        acknowledged_by=people.get(ack_by) if ack_by else None,
+        acknowledged_at=profile.unverified_acknowledged_at,
+        acknowledgement_statement=ACKNOWLEDGEMENT_STATEMENT,
+    )
+
+
+# ---- Deliverables --------------------------------------------------------------------------
+
+
+def replace_deliverables(
+    db: Session,
+    *,
+    project: Project,
+    actor: User,
+    items: list[dict[str, Any]],
+    ip: str | None,
+) -> None:
+    existing = list(
+        db.scalars(
+            select(ProjectDeliverable).where(
+                ProjectDeliverable.project_id == project.id,
+                ProjectDeliverable.organization_id == project.organization_id,
+            )
+        )
+    )
+    if any(d.issued_document_id is not None for d in existing):  # pragma: no cover - Sprint 8
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Issued deliverables cannot be replaced; add a revision."
+        )
+    for d in existing:
+        db.delete(d)
+    db.flush()
+    for position, item in enumerate(items):
+        db.add(
+            ProjectDeliverable(
+                organization_id=project.organization_id,
+                project_id=project.id,
+                created_by=actor.id,
+                position=position,
+                **item,
+            )
+        )
+    record_activity(
+        db,
+        project,
+        actor,
+        "project.deliverables_updated",
+        f"Deliverables updated ({len(items)} listed)",
+        {"types": [str(i["deliverable_type"]) for i in items]},
+        ip=ip,
+    )
+
+
+# ---- Intake --------------------------------------------------------------------------------
+
+
+def evaluate(db: Session, project: Project) -> intake_policy.IntakeResult:
+    profile = get_authority(db, project)
+    categories = set(
+        db.scalars(
+            select(StoredFile.category).where(
+                StoredFile.project_id == project.id,
+                StoredFile.organization_id == project.organization_id,
+                StoredFile.superseded_by_file_id.is_(None),
+            )
+        )
+    )
+    required_deliverables = int(
+        db.scalar(
+            select(func.count())
+            .select_from(ProjectDeliverable)
+            .where(
+                ProjectDeliverable.project_id == project.id,
+                ProjectDeliverable.organization_id == project.organization_id,
+                ProjectDeliverable.required.is_(True),
+            )
+        )
+        or 0
+    )
+    return intake_policy.evaluate_intake(
+        intake_policy.IntakeSnapshot(
+            country_code=project.country_code,
+            project_type=project.project_type,
+            has_client=project.client_id is not None,
+            address=project.address,
+            city_county=project.city_county,
+            state_region=project.state_region,
+            latitude=project.latitude,
+            longitude=project.longitude,
+            utility_or_discom=project.utility_or_discom,
+            ahj_name=project.ahj_name,
+            grid_connection=project.grid_connection,
+            service_voltage_v=project.service_voltage_v,
+            service_phase=project.service_phase,
+            frequency_hz=project.frequency_hz,
+            target_dc_capacity_w=project.target_dc_capacity_w,
+            target_ac_capacity_w=project.target_ac_capacity_w,
+            due_date_set=project.due_date is not None,
+            required_deliverable_count=required_deliverables,
+            file_categories=categories,
+            authority_details=profile.details,
+            verified_status=profile.verified_status,
+            unverified_acknowledged=profile.unverified_acknowledged_at is not None,
+        )
+    )
+
+
+def intake_report(result: intake_policy.IntakeResult) -> IntakeReport:
+    return IntakeReport(
+        policy_version=result.policy_version,
+        ready_for_engineering=result.ready_for_engineering,
+        required_missing=len(result.required_missing),
+        recommended_missing=len(result.recommended_missing),
+        items=[
+            IntakeItemOut(key=i.key, label=i.label, level=i.level, complete=i.complete, hint=i.hint)
+            for i in result.items
+        ],
+    )
+
+
+# ---- Status --------------------------------------------------------------------------------
+
+
+def change_status(
+    db: Session,
+    *,
+    project: Project,
+    actor: User,
+    new_status: ProjectStatus,
+    note: str | None,
+    ip: str | None,
+) -> None:
+    if new_status == project.status:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The project already has that status.")
+    if new_status in SIGNOFF_REQUIRED:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This status needs the approving-engineer sign-off workflow, which is not available "
+            "yet. A project cannot be marked approved or delivered without it.",
+        )
+    if new_status in INTAKE_GATED:
+        result = evaluate(db, project)
+        if not result.ready_for_engineering:
+            missing = [i.label for i in result.required_missing]
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                {
+                    "message": "Intake is incomplete. Complete the required items first.",
+                    "missing": missing,
+                },
+            )
+    old = project.status
+    project.status = new_status
+    details: dict[str, Any] = {"from": old.value, "to": new_status.value}
+    if note:
+        details["note"] = note
+    record_activity(
+        db,
+        project,
+        actor,
+        "project.status_changed",
+        f"Status changed from {_status_label(old)} to {_status_label(new_status)}",
+        details,
+        ip=ip,
+    )
+
+
+def _status_label(value: ProjectStatus) -> str:
+    return value.value.replace("_", " ").capitalize()
+
+
+# ---- Output builders -----------------------------------------------------------------------
+
+
+def people_by_id(db: Session, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, PersonRef]:
+    wanted = {i for i in ids if i is not None}
+    if not wanted:
+        return {}
+    return {
+        u.id: PersonRef(id=u.id, full_name=u.full_name)
+        for u in db.scalars(select(User).where(User.id.in_(wanted)))
+    }
+
+
+def _kw(value: Decimal | None) -> Decimal | None:
+    """W -> kW for the API, without trailing zeros or exponent notation (10, not 1E+1)."""
+    if value is None:
+        return None
+    kw = (value / _KW).normalize()
+    exponent = kw.as_tuple().exponent
+    return kw.quantize(Decimal(1)) if isinstance(exponent, int) and exponent > 0 else kw
+
+
+def summary(
+    project: Project, client: Client | None, people: dict[uuid.UUID, PersonRef]
+) -> ProjectSummary:
+    return ProjectSummary(
+        id=project.id,
+        project_number=project.project_number,
+        name=project.name,
+        client=ClientRef(id=client.id, company_name=client.company_name) if client else None,
+        project_type=project.project_type,
+        country_code=project.country_code,
+        state_region=project.state_region,
+        city_county=project.city_county,
+        status=project.status,
+        priority=project.priority,
+        target_dc_capacity_kw=_kw(project.target_dc_capacity_w),
+        target_ac_capacity_kw=_kw(project.target_ac_capacity_w),
+        project_manager=people.get(project.project_manager_id)
+        if project.project_manager_id
+        else None,
+        due_date=project.due_date,
+        wizard_step=project.wizard_step,
+        updated_at=project.updated_at,
+    )
+
+
+def detail(db: Session, project: Project) -> ProjectOut:
+    db.refresh(project)
+    profile = get_authority(db, project)
+    client = (
+        db.scalar(
+            select(Client).where(
+                Client.id == project.client_id, Client.organization_id == project.organization_id
+            )
+        )
+        if project.client_id
+        else None
+    )
+    deliverables = db.scalars(
+        select(ProjectDeliverable)
+        .where(
+            ProjectDeliverable.project_id == project.id,
+            ProjectDeliverable.organization_id == project.organization_id,
+        )
+        .order_by(ProjectDeliverable.position, ProjectDeliverable.id)
+    ).all()
+    people = people_by_id(
+        db,
+        {project.project_manager_id, project.created_by, profile.unverified_acknowledged_by},
+    )
+    india = us = None
+    if profile.country_code == CountryCode.IN:
+        india = IndiaAuthorityDetails.model_validate(profile.details)
+    else:
+        us = USAuthorityDetails.model_validate(profile.details)
+    return ProjectOut(
+        id=project.id,
+        project_number=project.project_number,
+        name=project.name,
+        client=ClientRef(id=client.id, company_name=client.company_name) if client else None,
+        project_type=project.project_type,
+        country_code=project.country_code,
+        pm_surya_ghar_scheme=project.pm_surya_ghar_scheme,
+        currency=project.currency,
+        unit_system=project.unit_system,
+        timezone=project.timezone,
+        address=project.address,
+        city_county=project.city_county,
+        district=project.district,
+        state_region=project.state_region,
+        postal_code=project.postal_code,
+        latitude=project.latitude,
+        longitude=project.longitude,
+        utility_or_discom=project.utility_or_discom,
+        ahj_name=project.ahj_name,
+        grid_connection=project.grid_connection,
+        service_voltage_v=project.service_voltage_v,
+        service_phase=project.service_phase,
+        frequency_hz=project.frequency_hz,
+        target_dc_capacity_kw=_kw(project.target_dc_capacity_w),
+        target_ac_capacity_kw=_kw(project.target_ac_capacity_w),
+        existing_service_notes=project.existing_service_notes,
+        equipment_intake=EquipmentIntake.model_validate(project.equipment_intake or {}),
+        status=project.status,
+        priority=project.priority,
+        project_manager=people.get(project.project_manager_id)
+        if project.project_manager_id
+        else None,
+        due_date=project.due_date,
+        permit_submission_date=project.permit_submission_date,
+        wizard_step=project.wizard_step,
+        notes=project.notes,
+        authority=AuthorityOut(
+            country_code=profile.country_code,
+            india=india,
+            us=us,
+            profile_id=profile.profile_id,
+            profile_version=profile.profile_version,
+        ),
+        jurisdiction=jurisdiction_state(profile, people),
+        deliverables=[DeliverableOut.model_validate(d) for d in deliverables],
+        intake=intake_report(evaluate(db, project)),
+        created_by=people.get(project.created_by) if project.created_by else None,
+        created_at=project.created_at,
+        updated_at=project.updated_at,
+    )

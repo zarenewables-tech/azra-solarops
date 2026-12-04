@@ -18,7 +18,7 @@ CountryCode = Literal["IN", "US"]
 _TIMEZONES = available_timezones()
 
 
-def _check_timezone(value: str) -> str:
+def check_timezone(value: str) -> str:
     if value not in _TIMEZONES:
         msg = "Unknown time zone. Use an IANA name such as Asia/Kolkata or America/Chicago."
         raise ValueError(msg)
@@ -34,7 +34,7 @@ class SignupRequest(BaseModel):
     timezone: str
     accept_terms: bool
 
-    _tz = field_validator("timezone")(_check_timezone)
+    _tz = field_validator("timezone")(check_timezone)
 
 
 class LoginRequest(BaseModel):
@@ -95,7 +95,7 @@ class OrganizationUpdate(BaseModel):
     @field_validator("timezone")
     @classmethod
     def _tz(cls, value: str | None) -> str | None:
-        return None if value is None else _check_timezone(value)
+        return None if value is None else check_timezone(value)
 
 
 class MemberOut(BaseModel):

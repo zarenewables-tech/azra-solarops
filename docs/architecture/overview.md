@@ -26,7 +26,8 @@ calculation, rules and document engines can be split out later if scale requires
    └──────────────┘ └───────────────┘ └──────────────────┘
                │                              │
         PostgreSQL 17                 Redis 7 (job queue, Sprint 7)
-                                      S3-compatible storage (Sprint 2)
+                                      File storage: local volume (Sprint 2),
+                                      S3-compatible private bucket (Sprint 10)
 ```
 
 ## Module boundaries (blueprint 21.1)

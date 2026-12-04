@@ -111,6 +111,21 @@ jobs:
             "http://localhost:8080/api/v1/organizations/$org/invitations"
           sleep 2
           curl --fail --silent http://localhost:8025/api/v1/messages | python3 -c "import json,sys; assert json.load(sys.stdin)['total'] == 1, 'invitation email not delivered'"
+          # Sprint 2: create a project, upload a file through nginx and download it again.
+          curl --fail --silent --show-error -c "$jar" -b "$jar" \
+            -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' -H "X-CSRF-Token: $csrf" \
+            -d '{"name":"CI project","project_type":"rooftop_pv","country_code":"IN","currency":"INR","unit_system":"metric"}' \
+            "http://localhost:8080/api/v1/organizations/$org/projects" -o project.json
+          project=$(python3 -c "import json; p=json.load(open('project.json')); assert p['jurisdiction']['verified_status']=='unverified'; print(p['id'])")
+          printf '%%PDF-1.7\n%% CI synthetic fixture\n%%%%EOF\n' > roof.pdf
+          curl --fail --silent --show-error -c "$jar" -b "$jar" \
+            -H 'Origin: http://localhost:8080' -H "X-CSRF-Token: $csrf" \
+            -F "file=@roof.pdf;type=application/pdf" -F "category=roof_plan" \
+            "http://localhost:8080/api/v1/organizations/$org/projects/$project/files" -o file.json
+          file=$(python3 -c "import json; print(json.load(open('file.json'))['id'])")
+          curl --fail --silent --show-error -b "$jar" \
+            "http://localhost:8080/api/v1/organizations/$org/projects/$project/files/$file/download" -o roof.out
+          cmp roof.pdf roof.out
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color

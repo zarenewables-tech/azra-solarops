@@ -67,6 +67,13 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_starttls: bool = False
 
+    # ---- Project files (Sprint 2) ----
+    # "local" keeps files on the API server's disk; an S3-compatible backend follows in Sprint 10.
+    file_storage_backend: Literal["local"] = "local"
+    file_storage_path: str = "./var/files"
+    max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
+    rate_limit_upload_per_hour: int = Field(default=300, ge=1)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

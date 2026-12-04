@@ -144,7 +144,7 @@ def _reset_state(database_url: str) -> None:
 
 
 @pytest.fixture
-def api_settings(migrated_database: str) -> Settings:
+def api_settings(migrated_database: str, tmp_path: Path) -> Settings:
     return Settings(
         app_env="test",
         log_format="console",
@@ -154,6 +154,8 @@ def api_settings(migrated_database: str) -> Settings:
         rate_limit_login_per_minute=1000,
         rate_limit_signup_per_hour=1000,
         rate_limit_password_reset_per_hour=1000,
+        rate_limit_upload_per_hour=1000,
+        file_storage_path=str(tmp_path / "files"),
     )
 
 
@@ -179,8 +181,26 @@ class Api:
     def patch(self, url: str, json: Any = None, headers: dict[str, str] | None = None) -> Any:
         return self.client.patch(url, json=json, headers=self._headers(headers))
 
+    def put(self, url: str, json: Any = None, headers: dict[str, str] | None = None) -> Any:
+        return self.client.put(url, json=json, headers=self._headers(headers))
+
     def delete(self, url: str, headers: dict[str, str] | None = None) -> Any:
         return self.client.delete(url, headers=self._headers(headers))
+
+    def upload(
+        self,
+        url: str,
+        filename: str,
+        content: bytes,
+        data: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any:
+        return self.client.post(
+            url,
+            files={"file": (filename, content, "application/octet-stream")},
+            data=data or {},
+            headers=self._headers(headers),
+        )
 
 
 @dataclass

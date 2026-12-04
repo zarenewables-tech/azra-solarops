@@ -28,3 +28,4 @@ apps/web/coverage/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+var/

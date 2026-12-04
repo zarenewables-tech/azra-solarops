@@ -15,7 +15,21 @@ export type Role =
   | "external_reviewer";
 
 export type Permission =
-  "org.read" | "org.update" | "members.read" | "members.manage" | "audit.read" | "billing.manage";
+  | "org.read"
+  | "org.update"
+  | "members.read"
+  | "members.manage"
+  | "audit.read"
+  | "billing.manage"
+  | "clients.read"
+  | "clients.manage"
+  | "projects.read"
+  | "projects.create"
+  | "projects.update"
+  | "projects.status"
+  | "files.read"
+  | "files.upload"
+  | "jurisdiction.acknowledge";
 
 export interface Organization {
   id: string;

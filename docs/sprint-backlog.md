@@ -27,19 +27,21 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 - [x] CSRF protection, origin check and rate limiting on auth endpoints
 - [x] Append-only audit log (database trigger) with audit page
 - [x] Tenant-isolation tests at API and service layers; database trigger test
-- [ ] File-layer isolation tests — with file uploads in Sprint 2
+- [x] File-layer isolation tests — added with file uploads in Sprint 2
 - [ ] Postgres row-level security as defence in depth — Sprint 10 hardening
 
 **Done when:** two test organisations are isolated at API, database/service and file access layers.
 
-## Sprint 2 — Clients, projects and intake
+## Sprint 2 — Clients, projects and intake ✅ (report: `docs/sprints/sprint-2-report.md`)
 
-- [ ] Clients and contacts
-- [ ] Project create/edit/list/detail; unique (organization_id, project_number)
-- [ ] Six-step project wizard with save-as-draft (blueprint 9.1)
-- [ ] Country (IN/US exactly one), state, AHJ/DISCOM, utility fields; unverified-profile warning + acknowledgement
-- [ ] Intake completeness checklist; private S3-compatible file storage with SHA-256, MIME/size/signature checks
-- [ ] Project activity timeline and statuses (blueprint 7.2)
+- [x] Clients and contacts
+- [x] Project create/edit/list/detail; unique (organization_id, project_number); CSV export
+- [x] Six-step project wizard with save-as-draft (blueprint 9.1)
+- [x] Country (IN/US exactly one), state, AHJ/DISCOM, utility fields; unverified-profile warning + acknowledgement
+- [x] Intake completeness checklist; file storage with SHA-256, size limit, extension + signature checks
+- [ ] S3-compatible private bucket backend — Sprint 10 (local disk backend behind the same interface for now)
+- [ ] Malware scanning — Sprint 10 (files are marked "not scanned")
+- [x] Project activity timeline (append-only) and statuses (blueprint 7.2)
 
 **Done when:** a user can create a complete India or US project record and upload source files.
 
