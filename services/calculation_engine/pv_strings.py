@@ -491,13 +491,21 @@ def _calculate(inp: PvStringInput) -> CalculationOutput:
             )
         else:
             ok = s.mppt_number <= inv.mppt_count
+            mppt_status = CheckStatus.PASS if ok else CheckStatus.FAIL
+            mppt_text = f"MPPT {s.mppt_number} of {inv.mppt_count} on {inv.label}."
+            if ok and _unverified(inv):
+                mppt_status = CheckStatus.WARNING
+                mppt_text += (
+                    f" Would pass, but {inv.label} is not verified against its datasheet"
+                    " — engineer review required."
+                )
             checks.append(
                 Check(
                     key="mppt_exists",
                     label="MPPT number exists on inverter",
                     scope=scope,
-                    status=CheckStatus.PASS if ok else CheckStatus.FAIL,
-                    explanation=f"MPPT {s.mppt_number} of {inv.mppt_count} on {inv.label}.",
+                    status=mppt_status,
+                    explanation=mppt_text,
                     value=str(s.mppt_number),
                     limit=str(inv.mppt_count),
                 )
@@ -528,15 +536,15 @@ def _calculate(inp: PvStringInput) -> CalculationOutput:
         current_missing: list[str] = []
         for g in groups:
             m = modules[g.module_ref]
-            if m.imp_a is None or imp_total is None:
+            if m.imp_a is None:
                 imp_total = None
                 current_missing.append(f"imp_a ({m.label})")
-            else:
+            elif imp_total is not None:
                 imp_total += m.imp_a * g.parallel_strings
-            if m.isc_a is None or isc_total is None:
+            if m.isc_a is None:
                 isc_total = None
                 current_missing.append(f"isc_a ({m.label})")
-            else:
+            elif isc_total is not None:
                 isc_total += m.isc_a * g.parallel_strings
         values += [
             Value(
@@ -546,7 +554,7 @@ def _calculate(inp: PvStringInput) -> CalculationOutput:
                 unit="A",
                 scope=scope,
                 formula="Σ Imp_STC × parallel strings",
-                missing=current_missing if imp_total is None else [],
+                missing=[x for x in current_missing if x.startswith("imp_a")],
             ),
             Value(
                 key="mppt_isc_stc_total",
@@ -555,7 +563,7 @@ def _calculate(inp: PvStringInput) -> CalculationOutput:
                 unit="A",
                 scope=scope,
                 formula="Σ Isc_STC × parallel strings",
-                missing=current_missing if isc_total is None else [],
+                missing=[x for x in current_missing if x.startswith("isc_a")],
             ),
         ]
         rule_pack_reason = (

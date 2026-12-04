@@ -228,3 +228,28 @@ def test_output_is_reproducible_regardless_of_caller_context() -> None:
     replayed = calculate(PvStringInput.model_validate_json(inp.model_dump_json()))
     assert first == second == replayed.model_dump(mode="json")
     assert Decimal(value(calculate(inp), "voc_cold") or "0") == Decimal("43.6")
+
+
+def test_missing_current_is_reported_only_for_the_group_lacking_it() -> None:
+    data = make_input().model_dump(mode="json")
+    data["modules"] = [
+        {**MODULE, "ref": "m1", "label": "Module A", "imp_a": None},
+        {**MODULE, "ref": "m2", "label": "Module B"},
+    ]
+    data["strings"] = [
+        {**data["strings"][0], "ref": "s1", "module_ref": "m1"},
+        {**data["strings"][0], "ref": "s2", "module_ref": "m2"},
+    ]
+    out = calculate(PvStringInput.model_validate(data))
+    imp = next(v for v in out.values if v.key == "mppt_imp_stc_total")
+    isc = next(v for v in out.values if v.key == "mppt_isc_stc_total")
+    assert imp.value is None
+    assert imp.missing == ["imp_a (Module A)"]
+    assert isc.value == "20"
+    assert isc.missing == []
+    assert "imp_a (Module B)" not in out.unresolved_inputs
+
+
+def test_mppt_count_pass_is_downgraded_for_unverified_inverter() -> None:
+    out = calculate(make_input(inverter={**INVERTER, "has_datasheet": False}))
+    assert check(out, "mppt_exists").status == CheckStatus.WARNING
