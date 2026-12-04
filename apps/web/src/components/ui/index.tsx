@@ -1,5 +1,11 @@
 /** Small accessible building blocks shared by the screens. */
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  useId,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from "react";
 
 type Variant = "primary" | "secondary" | "danger";
 
@@ -36,7 +42,7 @@ export function TextField({
   hint,
   className = "",
   ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string | undefined }) {
   const id = useId();
   const hintId = `${id}-hint`;
   return (
@@ -99,6 +105,94 @@ export function SelectField({
   );
 }
 
+export function TextAreaField({
+  label,
+  hint,
+  className = "",
+  ...rest
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string | undefined }) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        rows={3}
+        aria-describedby={hint ? hintId : undefined}
+        {...rest}
+        className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+      />
+      {hint ? (
+        <p id={hintId} className="mt-1 text-xs text-slate-500">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function CheckboxField({
+  label,
+  checked,
+  onChange,
+  hint,
+  disabled,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-2">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => {
+          onChange(e.target.checked);
+        }}
+        className="mt-1 h-4 w-4 rounded border-slate-300"
+      />
+      <div>
+        <label htmlFor={id} className="text-sm font-medium text-slate-700">
+          {label}
+        </label>
+        {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+const badgeTones = {
+  neutral: "bg-slate-100 text-slate-800",
+  warning: "bg-amber-100 text-amber-900",
+  success: "bg-emerald-100 text-emerald-900",
+  danger: "bg-red-100 text-red-900",
+} as const;
+
+export function Badge({
+  tone = "neutral",
+  children,
+}: {
+  tone?: keyof typeof badgeTones;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${badgeTones[tone]}`}
+    >
+      {children}
+    </span>
+  );
+}
+
 type Tone = "error" | "success" | "info" | "warning";
 
 const toneClasses: Record<Tone, string> = {
@@ -124,7 +218,7 @@ export function Card({
   actions,
   children,
 }: {
-  title?: string;
+  title?: string | undefined;
   actions?: ReactNode;
   children: ReactNode;
 }) {

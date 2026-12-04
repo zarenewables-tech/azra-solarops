@@ -134,6 +134,22 @@ docs/                architecture, ADRs, API, engineering methods, country packs
 Details: [ADR 0002](docs/architecture/decisions/0002-authentication-sessions-and-rbac.md) and
 [`docs/api/README.md`](docs/api/README.md).
 
+## Clients, projects and intake (Sprint 2)
+
+- **Clients** with contacts (one primary contact per client).
+- **Projects** with a six-step wizard (basic data, location and authority, electrical system,
+  equipment, deliverables, uploads). Every step can be saved as a draft and resumed.
+- Each project uses exactly one country pack (India or US), fixed at creation. India and US
+  authority fields are separate.
+- No verified jurisdiction profiles exist yet, so every project shows **“Engineering worksheet —
+  jurisdiction compliance not verified”**. An engineering reviewer must acknowledge this before the
+  project can move to Ready for Engineering. There is no “compliant” badge anywhere.
+- An **intake checklist** shows required and recommended items; engineering statuses are blocked
+  until required items are present. “Approved for issue” and “Delivered” are blocked until the
+  engineer sign-off workflow exists (Sprint 8).
+- **File uploads** are type-checked, hashed (SHA-256), versioned and downloadable only by members
+  with permission. Locally they are stored in the `api-files` Docker volume.
+
 ## Configuration
 
 All settings come from environment variables, documented in [`.env.example`](.env.example).

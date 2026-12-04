@@ -12,3 +12,4 @@ apps/web/dist
 apps/web/coverage
 docs
 tests
+var/

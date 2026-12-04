@@ -33,6 +33,11 @@ function errorMessage(body: unknown, status: number): string {
   if (body && typeof body === "object" && "detail" in body) {
     const detail = body.detail;
     if (typeof detail === "string") return detail;
+    if (detail && typeof detail === "object" && "message" in detail) {
+      const { message, missing } = detail as { message?: unknown; missing?: unknown };
+      const list = Array.isArray(missing) ? ` Missing: ${missing.map(String).join(", ")}.` : "";
+      if (typeof message === "string") return message + list;
+    }
     if (Array.isArray(detail)) {
       const parts = (detail as ValidationIssue[]).map((issue) => {
         const field = issue.loc?.filter((p) => p !== "body").join(".");
@@ -51,13 +56,14 @@ export interface RequestOptions {
 }
 
 export async function apiRequest<T>(
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
   options: RequestOptions = {},
 ): Promise<ApiResponse<T>> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (method !== "GET") {
     const csrf = readCookie(CSRF_COOKIE);
     if (csrf) headers["X-CSRF-Token"] = csrf;
@@ -69,7 +75,7 @@ export async function apiRequest<T>(
       method,
       headers,
       credentials: "same-origin",
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(body !== undefined ? { body: isForm ? body : JSON.stringify(body) } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
     });
   } catch {
@@ -109,6 +115,20 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   return (await apiRequest<T>("PATCH", path, body)).data;
+}
+
+export async function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return (await apiRequest<T>("PUT", path, body)).data;
+}
+
+/** Multipart upload; the browser sets the multipart boundary header itself. */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  return (await apiRequest<T>("POST", path, form)).data;
+}
+
+/** Same-origin URL for links that download a file with the session cookie. */
+export function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
 }
 
 export async function apiDelete(path: string): Promise<void> {

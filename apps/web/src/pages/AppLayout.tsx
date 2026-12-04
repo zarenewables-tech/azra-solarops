@@ -73,10 +73,20 @@ export function AppLayout() {
           </div>
         </div>
         {membership ? (
-          <nav aria-label="Main" className="mx-auto flex max-w-6xl gap-1 px-4 pb-2">
+          <nav aria-label="Main" className="mx-auto flex max-w-6xl flex-wrap gap-1 px-4 pb-2">
             <NavLink to="/" end className={navClass}>
               Dashboard
             </NavLink>
+            {can("projects.read") ? (
+              <NavLink to="/projects" className={navClass}>
+                Projects
+              </NavLink>
+            ) : null}
+            {can("clients.read") ? (
+              <NavLink to="/clients" className={navClass}>
+                Clients
+              </NavLink>
+            ) : null}
             {can("members.read") ? (
               <NavLink to="/team" className={navClass}>
                 Team

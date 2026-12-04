@@ -58,6 +58,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      FILE_STORAGE_PATH: /data/files
+    volumes:
+      - api-files:/data/files
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -84,3 +87,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  api-files:

@@ -3,9 +3,15 @@
 from fastapi import APIRouter
 
 from azra_api.api.v1 import auth, health, invitations, organizations
+from azra_api.clients import router as clients
+from azra_api.files import router as files
+from azra_api.projects import router as projects
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(health.router)
 router.include_router(auth.router)
 router.include_router(invitations.router)
 router.include_router(organizations.router)
+router.include_router(clients.router)
+router.include_router(projects.router)
+router.include_router(files.router)

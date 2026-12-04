@@ -10,7 +10,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
-    Enum,
     ForeignKey,
     String,
     UniqueConstraint,
@@ -20,18 +19,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from azra_api.db.base import Base
 from azra_api.db.mixins import Timestamps, UUIDPrimaryKey
+from azra_api.db.types import string_enum
 from azra_api.identity.roles import Role
 
-
-def _enum(enum_cls: type[StrEnum], name: str) -> Enum:
-    return Enum(
-        enum_cls,
-        name=name,
-        native_enum=False,
-        create_constraint=True,
-        length=40,
-        values_callable=lambda members: [m.value for m in members],
-    )
+_enum = string_enum
 
 
 class OrgStatus(StrEnum):

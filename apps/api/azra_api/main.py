@@ -20,6 +20,7 @@ from azra_api.core.logging import configure_logging
 from azra_api.core.middleware import REQUEST_ID_HEADER, install_middleware
 from azra_api.core.ratelimit import RateLimiter
 from azra_api.db.session import build_engine, build_session_factory
+from azra_api.files.storage import LocalFileStorage
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -67,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.mailer = Mailer(settings)
+    app.state.file_storage = LocalFileStorage(settings.file_storage_path)
     install_middleware(app)
     app.include_router(v1_router)
     return app

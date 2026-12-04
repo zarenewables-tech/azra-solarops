@@ -31,6 +31,15 @@ class Permission(StrEnum):
     MEMBERS_MANAGE = "members.manage"
     AUDIT_READ = "audit.read"
     BILLING_MANAGE = "billing.manage"
+    CLIENTS_READ = "clients.read"
+    CLIENTS_MANAGE = "clients.manage"
+    PROJECTS_READ = "projects.read"
+    PROJECTS_CREATE = "projects.create"
+    PROJECTS_UPDATE = "projects.update"
+    PROJECTS_STATUS = "projects.status"
+    FILES_READ = "files.read"
+    FILES_UPLOAD = "files.upload"
+    JURISDICTION_ACKNOWLEDGE = "jurisdiction.acknowledge"
 
 
 ROLE_LABELS: dict[Role, str] = {
@@ -70,6 +79,32 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
     Permission.MEMBERS_MANAGE: _ADMINS,
     Permission.AUDIT_READ: _ADMINS,
     Permission.BILLING_MANAGE: frozenset({Role.ORG_OWNER}),
+    # Client portal access to their own projects arrives with the customer portal (Sprint 8);
+    # until then client and external roles see no projects or files.
+    Permission.CLIENTS_READ: INTERNAL_ROLES,
+    Permission.CLIENTS_MANAGE: _ADMINS | {Role.SALES_ESTIMATOR, Role.PROJECT_MANAGER},
+    Permission.PROJECTS_READ: INTERNAL_ROLES,
+    Permission.PROJECTS_CREATE: _ADMINS | {Role.SALES_ESTIMATOR, Role.PROJECT_MANAGER},
+    Permission.PROJECTS_UPDATE: _ADMINS
+    | {Role.SALES_ESTIMATOR, Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER},
+    Permission.PROJECTS_STATUS: _ADMINS | {Role.PROJECT_MANAGER},
+    Permission.FILES_READ: INTERNAL_ROLES,
+    Permission.FILES_UPLOAD: _ADMINS
+    | {
+        Role.SALES_ESTIMATOR,
+        Role.PROJECT_MANAGER,
+        Role.DESIGN_ENGINEER,
+        Role.CAD_DESIGNER,
+    },
+    # Acknowledging that no verified jurisdiction profile exists is an engineering-review act
+    # (blueprint 9.1 step 2), so it is limited to engineering and management roles.
+    Permission.JURISDICTION_ACKNOWLEDGE: _ADMINS
+    | {
+        Role.PROJECT_MANAGER,
+        Role.DESIGN_ENGINEER,
+        Role.QA_CHECKER,
+        Role.APPROVING_ENGINEER,
+    },
 }
 
 
