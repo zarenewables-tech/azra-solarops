@@ -29,7 +29,12 @@ export type Permission =
   | "projects.status"
   | "files.read"
   | "files.upload"
-  | "jurisdiction.acknowledge";
+  | "jurisdiction.acknowledge"
+  | "equipment.read"
+  | "equipment.manage"
+  | "equipment.verify"
+  | "design.read"
+  | "design.edit";
 
 export interface Organization {
   id: string;

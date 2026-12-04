@@ -1,0 +1,288 @@
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiUpload, apiUrl } from "./client";
+import type { PersonRef, ServicePhase } from "./projects";
+
+/** Mirrors apps/api/azra_api/{equipment,design}/schemas. */
+
+export type EquipmentType =
+  | "module"
+  | "inverter"
+  | "battery"
+  | "pcs"
+  | "cable"
+  | "protection"
+  | "switchgear"
+  | "mounting"
+  | "transformer"
+  | "other";
+export type VerificationStatus = "unverified" | "verified" | "rejected";
+export type RevisionStatus = "draft" | "in_review" | "approved" | "issued" | "superseded";
+export type ChangeSource =
+  "initial" | "client" | "ahj" | "utility" | "engineer" | "equipment_substitution" | "site_change";
+export type EquipmentSource = "catalogue" | "customer_supplied" | "manual_entry";
+
+export type Specifications = Record<string, unknown>;
+
+export interface Manufacturer {
+  id: string;
+  name: string;
+  website: string | null;
+  country: string | null;
+  status: "active" | "archived";
+}
+
+export interface Certification {
+  id: string;
+  scheme_or_standard: string;
+  certificate_number: string | null;
+  issuer: string | null;
+  valid_from: string | null;
+  valid_to: string | null;
+  evidence_file_id: string | null;
+  evidence_filename: string | null;
+  status: VerificationStatus;
+  expired: boolean;
+  review_note: string | null;
+  reviewed_by: PersonRef | null;
+  reviewed_at: string | null;
+}
+
+export interface ModelSummary {
+  id: string;
+  manufacturer: Manufacturer;
+  equipment_type: EquipmentType;
+  model_number: string;
+  datasheet_revision: string;
+  has_datasheet: boolean;
+  verification_status: VerificationStatus;
+  missing_fields: string[];
+  archived: boolean;
+  updated_at: string;
+}
+
+export interface EquipmentModel extends ModelSummary {
+  valid_from: string | null;
+  valid_to: string | null;
+  specifications: Specifications;
+  notes: string | null;
+  datasheet_file_id: string | null;
+  datasheet_filename: string | null;
+  verification_note: string | null;
+  verified_by: PersonRef | null;
+  verified_at: string | null;
+  certifications: Certification[];
+  created_by: PersonRef | null;
+  created_at: string;
+}
+
+export interface ModelInput {
+  manufacturer_id: string;
+  equipment_type: EquipmentType;
+  model_number: string;
+  datasheet_revision?: string;
+  specifications?: Specifications;
+  notes?: string | null;
+}
+
+export interface ModelFilters {
+  equipment_type?: EquipmentType | "";
+  verification_status?: VerificationStatus | "";
+  q?: string;
+  include_archived?: boolean;
+}
+
+export interface CertificationInput {
+  scheme_or_standard: string;
+  certificate_number?: string | null;
+  issuer?: string | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+}
+
+const eq = (orgId: string) => `/api/v1/organizations/${orgId}/equipment`;
+
+function query(params: Record<string, string | boolean | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === "" || v === false) continue;
+    qs.set(k, String(v));
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
+
+export const equipmentApi = {
+  manufacturers: async (orgId: string) =>
+    (await apiGet<Manufacturer[]>(`${eq(orgId)}/manufacturers`)).data,
+  createManufacturer: (orgId: string, body: { name: string; country?: string | null }) =>
+    apiPost<Manufacturer>(`${eq(orgId)}/manufacturers`, body),
+  models: async (orgId: string, filters: ModelFilters = {}) =>
+    (
+      await apiGet<ModelSummary[]>(
+        `${eq(orgId)}/models${query({
+          equipment_type: filters.equipment_type,
+          verification_status: filters.verification_status,
+          q: filters.q?.trim(),
+          include_archived: filters.include_archived,
+        })}`,
+      )
+    ).data,
+  model: async (orgId: string, id: string) =>
+    (await apiGet<EquipmentModel>(`${eq(orgId)}/models/${id}`)).data,
+  createModel: (orgId: string, body: ModelInput) =>
+    apiPost<EquipmentModel>(`${eq(orgId)}/models`, body),
+  updateModel: (orgId: string, id: string, body: Record<string, unknown>) =>
+    apiPatch<EquipmentModel>(`${eq(orgId)}/models/${id}`, body),
+  uploadDatasheet: (orgId: string, id: string, file: File, revision?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (revision) form.append("datasheet_revision", revision);
+    return apiUpload<EquipmentModel>(`${eq(orgId)}/models/${id}/datasheet`, form);
+  },
+  verify: (orgId: string, id: string, decision: "verified" | "rejected", note?: string) =>
+    apiPost<EquipmentModel>(`${eq(orgId)}/models/${id}/verification`, {
+      decision,
+      note: note || null,
+    }),
+  addCertification: (orgId: string, id: string, body: CertificationInput) =>
+    apiPost<EquipmentModel>(`${eq(orgId)}/models/${id}/certifications`, body),
+  uploadEvidence: (orgId: string, id: string, certId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiUpload<EquipmentModel>(
+      `${eq(orgId)}/models/${id}/certifications/${certId}/evidence`,
+      form,
+    );
+  },
+  reviewCertification: (
+    orgId: string,
+    id: string,
+    certId: string,
+    decision: "verified" | "rejected",
+    note?: string,
+  ) =>
+    apiPost<EquipmentModel>(`${eq(orgId)}/models/${id}/certifications/${certId}/review`, {
+      decision,
+      note: note || null,
+    }),
+  downloadUrl: (orgId: string, fileId: string) => apiUrl(`${eq(orgId)}/files/${fileId}/download`),
+};
+
+// ---- design revisions ---------------------------------------------------------------------
+
+export interface RevisionSummary {
+  id: string;
+  revision_code: string;
+  revision_number: number;
+  status: RevisionStatus;
+  revision_reason: string;
+  change_source: ChangeSource;
+  supersedes_revision_id: string | null;
+  equipment_count: number;
+  created_by: PersonRef | null;
+  created_at: string;
+  superseded_at: string | null;
+}
+
+export interface PvConfiguration {
+  target_dc_capacity_kw: string | null;
+  target_ac_capacity_kw: string | null;
+  phase_type: ServicePhase;
+  ac_voltage_v: string | null;
+  frequency_hz: string | null;
+  design_min_cell_temp_c: string | null;
+  design_max_cell_temp_c: string | null;
+  temperature_source: string | null;
+  design_notes: string | null;
+}
+
+export interface Snapshot {
+  id: string;
+  equipment_model_id: string | null;
+  equipment_type: EquipmentType;
+  manufacturer: string;
+  model: string;
+  datasheet_revision: string;
+  specifications: Specifications;
+  datasheet_file_id: string | null;
+  source_type: EquipmentSource;
+  verified_status: VerificationStatus;
+  missing_fields: string[];
+  quantity: number | null;
+  tag: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface DesignWarning {
+  code: string;
+  message: string;
+}
+
+export interface Revision extends RevisionSummary {
+  editable: boolean;
+  configuration: PvConfiguration;
+  equipment: Snapshot[];
+  warnings: DesignWarning[];
+}
+
+export interface FieldChange {
+  field: string;
+  before: unknown;
+  after: unknown;
+}
+
+export interface RevisionComparison {
+  base: RevisionSummary;
+  target: RevisionSummary;
+  configuration_changes: FieldChange[];
+  equipment_changes: {
+    change: "added" | "removed" | "changed";
+    equipment_type: EquipmentType;
+    label: string;
+    fields: FieldChange[];
+  }[];
+}
+
+export interface ManualEquipmentInput {
+  equipment_type: EquipmentType;
+  manufacturer: string;
+  model: string;
+  datasheet_revision?: string;
+  source_type: "customer_supplied" | "manual_entry";
+  quantity?: number | null;
+  tag?: string | null;
+}
+
+const rev = (orgId: string, projectId: string) =>
+  `/api/v1/organizations/${orgId}/projects/${projectId}/design-revisions`;
+
+export const designApi = {
+  list: async (orgId: string, projectId: string) =>
+    (await apiGet<RevisionSummary[]>(rev(orgId, projectId))).data,
+  get: async (orgId: string, projectId: string, id: string) =>
+    (await apiGet<Revision>(`${rev(orgId, projectId)}/${id}`)).data,
+  create: (
+    orgId: string,
+    projectId: string,
+    body: { revision_reason: string; change_source: ChangeSource },
+  ) => apiPost<Revision>(rev(orgId, projectId), body),
+  saveConfiguration: (
+    orgId: string,
+    projectId: string,
+    id: string,
+    body: Record<string, string | null>,
+  ) => apiPut<Revision>(`${rev(orgId, projectId)}/${id}/pv-configuration`, body),
+  addFromCatalogue: (
+    orgId: string,
+    projectId: string,
+    id: string,
+    body: { equipment_model_id: string; quantity?: number | null; tag?: string | null },
+  ) => apiPost<Revision>(`${rev(orgId, projectId)}/${id}/equipment`, body),
+  addManual: (orgId: string, projectId: string, id: string, body: ManualEquipmentInput) =>
+    apiPost<Revision>(`${rev(orgId, projectId)}/${id}/equipment/manual`, body),
+  removeEquipment: (orgId: string, projectId: string, id: string, snapshotId: string) =>
+    apiDelete(`${rev(orgId, projectId)}/${id}/equipment/${snapshotId}`),
+  compare: async (orgId: string, projectId: string, base: string, target: string) =>
+    (await apiGet<RevisionComparison>(`${rev(orgId, projectId)}/compare${query({ base, target })}`))
+      .data,
+};

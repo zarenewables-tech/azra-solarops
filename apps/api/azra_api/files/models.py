@@ -27,6 +27,7 @@ class FileCategory(StrEnum):
     EQUIPMENT_DATASHEET = "equipment_datasheet"
     PHOTO = "photo"
     NOTES = "notes"
+    CERTIFICATE_EVIDENCE = "certificate_evidence"
     OTHER = "other"
 
 
@@ -56,7 +57,8 @@ class StoredFile(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
         ),
     )
 
-    project_id: Mapped[uuid.UUID] = mapped_column(
+    # Null for organisation-level files such as catalogue datasheets and certificate evidence.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="RESTRICT")
     )
     storage_key: Mapped[str] = mapped_column(String(300), unique=True)

@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import uuid
-from collections.abc import Iterator
 from datetime import datetime
 from typing import Annotated
-from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
@@ -29,9 +26,9 @@ from sqlalchemy.orm import Session, aliased
 from azra_api.api.deps import RateLimiterDep
 from azra_api.audit import service as audit
 from azra_api.core.http import client_ip
+from azra_api.files import service as file_service
 from azra_api.files.models import FileCategory, MalwareScanStatus, StoredFile
-from azra_api.files.storage import FileStorage, build_key, get_storage
-from azra_api.files.validation import UnsupportedFileError, clean_filename, detect_type
+from azra_api.files.storage import FileStorage, get_storage
 from azra_api.identity.deps import AppSettings, DbSession, OrgContext, require_permission
 from azra_api.identity.models import User
 from azra_api.identity.roles import Permission
@@ -115,12 +112,9 @@ def check_upload_size(request: Request, settings: AppSettings) -> None:
         and int(declared) > settings.max_upload_bytes + _MULTIPART_OVERHEAD
     ):
         raise HTTPException(
-            status.HTTP_413_CONTENT_TOO_LARGE, _too_large(settings.max_upload_bytes)
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            file_service.too_large_message(settings.max_upload_bytes),
         )
-
-
-def _too_large(limit: int) -> str:
-    return f"The file is larger than the {limit // (1024 * 1024)} MB upload limit."
 
 
 @router.get("", response_model=list[FileOut])
@@ -181,64 +175,31 @@ def upload_file(
                 "That file has already been replaced. Upload a new version of the latest one.",
             )
 
-    # The upload is already spooled to a temporary file; hash and measure it in one pass.
-    source = file.file
-    digest = hashlib.sha256()
-    size = 0
-    source.seek(0)
-    while chunk := source.read(_CHUNK):
-        size += len(chunk)
-        if size > settings.max_upload_bytes:
-            raise HTTPException(
-                status.HTTP_413_CONTENT_TOO_LARGE, _too_large(settings.max_upload_bytes)
-            )
-        digest.update(chunk)
-    if size == 0:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The file is empty.")
-
-    filename = clean_filename(file.filename)
+    inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
+    stored = file_service.store_upload(
+        db,
+        storage,
+        organization_id=ctx.organization.id,
+        project_id=project.id,
+        actor_id=ctx.user.id,
+        upload=inspected,
+        category=category,
+        description=description,
+        previous=previous,
+    )
     try:
-        file_type = detect_type(filename, source)
-    except UnsupportedFileError as exc:
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, str(exc)) from exc
-
-    file_id = uuid.uuid4()
-    key = build_key(ctx.organization.id, project.id, file_id)
-    source.seek(0)
-    storage.save(key, source)
-    try:
-        stored = StoredFile(
-            id=file_id,
-            organization_id=ctx.organization.id,
-            project_id=project.id,
-            created_by=ctx.user.id,
-            storage_key=key,
-            original_filename=filename,
-            mime_type=file_type.mime,
-            size_bytes=size,
-            sha256=digest.hexdigest(),
-            category=category,
-            description=(description or "").strip() or None,
-            version=(previous.version + 1) if previous else 1,
-            supersedes_file_id=previous.id if previous else None,
-            malware_scan_status=MalwareScanStatus.NOT_SCANNED,
-        )
-        db.add(stored)
-        db.flush()
-        if previous is not None:
-            previous.superseded_by_file_id = stored.id
         details = {
             "file_id": str(stored.id),
-            "filename": filename,
+            "filename": stored.original_filename,
             "category": category.value,
-            "size_bytes": size,
+            "size_bytes": stored.size_bytes,
             "sha256": stored.sha256,
             "version": stored.version,
         }
         summary = (
-            f"Uploaded {filename} (version {stored.version})"
+            f"Uploaded {stored.original_filename} (version {stored.version})"
             if previous
-            else f"Uploaded {filename}"
+            else f"Uploaded {stored.original_filename}"
         )
         projects.record_activity(
             db, project, ctx.user, "file.uploaded", summary, details, ip=client_ip(request)
@@ -246,7 +207,7 @@ def upload_file(
         db.commit()
     except Exception:
         db.rollback()
-        storage.delete(key)
+        storage.delete(stored.storage_key)
         raise
     db.refresh(stored)
     return _out(stored, ctx.user)
@@ -263,11 +224,6 @@ def download_file(
 ) -> StreamingResponse:
     project = projects.get_project_or_404(db, ctx.organization.id, project_id)
     stored = _file_or_404(db, ctx.organization.id, project.id, file_id)
-    try:
-        handle = storage.open(stored.storage_key)
-    except FileNotFoundError as exc:
-        logger.error("stored file missing from storage: %s", stored.id)
-        raise HTTPException(status.HTTP_410_GONE, "The file is no longer available.") from exc
     audit.record(
         db,
         "file.downloaded",
@@ -280,24 +236,4 @@ def download_file(
     )
     db.commit()
 
-    def stream() -> Iterator[bytes]:
-        with handle:
-            while chunk := handle.read(_CHUNK):
-                yield chunk
-
-    ascii_name = stored.original_filename.encode("ascii", "ignore").decode() or "download"
-    ascii_name = ascii_name.replace('"', "").replace("\\", "")
-    disposition = (
-        f'attachment; filename="{ascii_name}"; '
-        f"filename*=UTF-8''{quote(stored.original_filename, safe='')}"
-    )
-    return StreamingResponse(
-        stream(),
-        media_type=stored.mime_type,
-        headers={
-            "Content-Disposition": disposition,
-            "Content-Length": str(stored.size_bytes),
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    return file_service.download_response(storage, stored)
