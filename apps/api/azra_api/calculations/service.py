@@ -9,13 +9,17 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException, status
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from azra_api.cables.models import CableTable, CableTableRow
+from azra_api.cables.views import cable_runs_of
 from azra_api.calculations.models import (
     CalculationResult,
     CalculationRun,
@@ -34,11 +38,12 @@ from azra_api.projects.service import (
     get_authority,
     record_activity,
 )
-from calculation_engine import ENGINE_VERSION
+from calculation_engine import ENGINE_VERSION, cables
 from calculation_engine import pv_strings as engine
 from calculation_engine.results import CalculationOutput
 
 PV_STRINGS = engine.MODULE_KEY
+CABLES = cables.MODULE_KEY
 _MODULE_FIELDS = set(engine.ModuleInput.model_fields) - {
     "ref",
     "label",
@@ -125,6 +130,149 @@ def gather_pv_string_input(
     return raw, provenance
 
 
+def _decimal_text(value: Any) -> str | None:
+    return None if value is None else str(value)
+
+
+def gather_cable_input(db: Session, rev: DesignRevision) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return (raw input, provenance) for the cable calculation of ``rev``. Cable runs are
+    labelled by their tag; tables and rows by their ids."""
+    runs = cable_runs_of(db, rev.id, rev.organization_id)
+    table_ids = {r.cable_table_id for r in runs if r.cable_table_id}
+    tables = (
+        list(
+            db.scalars(
+                select(CableTable)
+                .where(
+                    CableTable.id.in_(table_ids),
+                    CableTable.organization_id == rev.organization_id,
+                )
+                .order_by(CableTable.name, CableTable.id)
+            )
+        )
+        if table_ids
+        else []
+    )
+    rows: dict[uuid.UUID, list[CableTableRow]] = {t.id: [] for t in tables}
+    if tables:
+        for row in db.scalars(
+            select(CableTableRow)
+            .where(
+                CableTableRow.cable_table_id.in_(rows),
+                CableTableRow.organization_id == rev.organization_id,
+            )
+            .order_by(CableTableRow.area_mm2, CableTableRow.size_label)
+        ):
+            rows[row.cable_table_id].append(row)
+    raw: dict[str, Any] = {
+        "tables": [
+            {
+                "ref": str(t.id),
+                "name": t.name,
+                "verified": t.verification_status == VerificationStatus.VERIFIED,
+                "source": t.source_reference,
+                "conductor_material": t.conductor_material.value,
+                "insulation": t.insulation,
+                "conductor_temp_rating_c": _decimal_text(t.conductor_temp_rating_c),
+                "installation_method": t.installation_method,
+                "resistance_basis": t.resistance_basis,
+                "rows": [
+                    {
+                        "ref": str(r.id),
+                        "size_label": r.size_label,
+                        "area_mm2": str(r.area_mm2),
+                        "base_ampacity_a": _decimal_text(r.base_ampacity_a),
+                        "resistance_ohm_per_km": _decimal_text(r.resistance_ohm_per_km),
+                        "reactance_ohm_per_km": _decimal_text(r.reactance_ohm_per_km),
+                    }
+                    for r in rows[t.id]
+                ],
+            }
+            for t in tables
+        ],
+        "runs": [
+            {
+                "ref": str(r.id),
+                "label": r.tag,
+                "phase": r.phase.value,
+                "one_way_length_m": _decimal_text(r.one_way_length_m),
+                "design_current_a": _decimal_text(r.design_current_a),
+                "nominal_voltage_v": _decimal_text(r.nominal_voltage_v),
+                "power_factor": _decimal_text(r.power_factor),
+                "table_ref": str(r.cable_table_id) if r.cable_table_id else None,
+                "selected_row_ref": str(r.cable_table_row_id) if r.cable_table_row_id else None,
+                "derating_factors": r.derating_factors,
+                "voltage_drop_limit_pct": _decimal_text(r.voltage_drop_limit_pct),
+                "voltage_drop_limit_source": r.voltage_drop_limit_source,
+                "fault_current_a": _decimal_text(r.fault_current_a),
+                "clearing_time_s": _decimal_text(r.clearing_time_s),
+                "k_value": _decimal_text(r.k_value),
+                "k_source": r.k_source,
+            }
+            for r in runs
+        ],
+        "rule_pack_id": None,
+    }
+    provenance = {
+        "revision_code": rev.revision_code,
+        "cable_tables": [
+            {
+                "ref": str(t.id),
+                "name": t.name,
+                "country_code": t.country_code,
+                "source_reference": t.source_reference,
+                "source_file_id": str(t.source_file_id) if t.source_file_id else None,
+                "verification_status": t.verification_status.value,
+                "ampacity_basis": t.ampacity_basis,
+                "resistance_basis": t.resistance_basis,
+            }
+            for t in tables
+        ],
+        "cable_runs": {
+            r.tag: {
+                "id": str(r.id),
+                "circuit_kind": r.circuit_kind.value,
+                "from": r.from_label,
+                "to": r.to_label,
+                "design_current_basis": r.design_current_basis,
+            }
+            for r in runs
+        },
+        "rule_pack": None,
+    }
+    return raw, provenance
+
+
+@dataclass(frozen=True)
+class CalculationModule:
+    key: str
+    title: str
+    version: str
+    input_model: type[BaseModel]
+    gather: Callable[[Session, DesignRevision], tuple[dict[str, Any], dict[str, Any]]]
+    calculate: Callable[[Any], CalculationOutput]
+
+
+MODULES: dict[str, CalculationModule] = {
+    PV_STRINGS: CalculationModule(
+        key=PV_STRINGS,
+        title="PV string calculation",
+        version=engine.CALCULATION_VERSION,
+        input_model=engine.PvStringInput,
+        gather=gather_pv_string_input,
+        calculate=engine.calculate,
+    ),
+    CABLES: CalculationModule(
+        key=CABLES,
+        title="Cable calculation",
+        version=cables.CALCULATION_VERSION,
+        input_model=cables.CableInput,
+        gather=gather_cable_input,
+        calculate=cables.calculate,
+    ),
+}
+
+
 def _canonical(data: Any) -> str:
     return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
 
@@ -133,32 +281,37 @@ def _sha256(snapshot: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical(snapshot).encode()).hexdigest()
 
 
-def current_input_sha256(db: Session, rev: DesignRevision) -> str | None:
-    raw, _ = gather_pv_string_input(db, rev)
+def current_input_sha256(db: Session, rev: DesignRevision, module_key: str) -> str | None:
+    module = MODULES.get(module_key)
+    if module is None:  # pragma: no cover - every stored key is registered
+        return None
+    raw, _ = module.gather(db, rev)
     try:
-        inp = engine.PvStringInput.model_validate(raw)
+        inp = module.input_model.model_validate(raw)
     except ValidationError:
         return None
     return _sha256(inp.model_dump(mode="json"))
 
 
-def run_pv_strings(
+def run_module(
     db: Session,
     *,
+    module_key: str,
     project: Project,
     rev: DesignRevision,
     actor: User,
     git_commit: str,
     ip: str | None,
 ) -> CalculationRun:
-    raw, provenance = gather_pv_string_input(db, rev)
+    module = MODULES[module_key]
+    raw, provenance = module.gather(db, rev)
     profile = get_authority(db, project)
     output: CalculationOutput | None = None
     errors: list[str] = []
     try:
-        inp = engine.PvStringInput.model_validate(raw)
+        inp = module.input_model.model_validate(raw)
         snapshot = inp.model_dump(mode="json")
-        output = engine.calculate(inp)
+        output = module.calculate(inp)
     except ValidationError as exc:
         snapshot = json.loads(_canonical(raw))  # keep what was attempted, for traceability
         errors = [f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()]
@@ -167,8 +320,8 @@ def run_pv_strings(
         project_id=project.id,
         design_revision_id=rev.id,
         created_by=actor.id,
-        module_key=PV_STRINGS,
-        calculation_version=engine.CALCULATION_VERSION,
+        module_key=module.key,
+        calculation_version=module.version,
         engine_version=ENGINE_VERSION,
         git_commit=git_commit,
         country_code=project.country_code,
@@ -219,7 +372,7 @@ def run_pv_strings(
                 )
             )
     counts = output.status_counts() if output else {}
-    summary = f"{rev.revision_code}: PV string calculation run" + (
+    summary = f"{rev.revision_code}: {module.title} run" + (
         " — " + ", ".join(f"{n} {k}" for k, n in counts.items() if n)
         if output
         else " failed: inputs are not valid"
@@ -230,7 +383,7 @@ def run_pv_strings(
         actor,
         "calculation.run",
         summary,
-        {"run_id": str(run.id), "module": PV_STRINGS, "status": run.status.value},
+        {"run_id": str(run.id), "module": module.key, "status": run.status.value},
         ip=ip,
     )
     return run
@@ -308,13 +461,14 @@ def summary(
 
 def summaries(db: Session, rev: DesignRevision) -> list[RunSummary]:
     runs = runs_of(db, rev)
-    current = current_input_sha256(db, rev)
+    current = {k: current_input_sha256(db, rev, k) for k in {r.module_key for r in runs}}
     people = _people(db, {r.created_by for r in runs})
-    return [summary(r, rev, current, people) for r in runs]
+    return [summary(r, rev, current[r.module_key], people) for r in runs]
 
 
 def detail(db: Session, rev: DesignRevision, run: CalculationRun) -> RunDetail:
-    base = summary(run, rev, current_input_sha256(db, rev), _people(db, {run.created_by}))
+    current = current_input_sha256(db, rev, run.module_key)
+    base = summary(run, rev, current, _people(db, {run.created_by}))
     return RunDetail(
         **base.model_dump(),
         input_snapshot=run.input_snapshot,
@@ -328,11 +482,12 @@ def detail(db: Session, rev: DesignRevision, run: CalculationRun) -> RunDetail:
 def reproduce(run: CalculationRun) -> ReproduceResult:
     """Recalculate from the stored input snapshot and compare with the stored output."""
     differences: list[str] = []
+    module = MODULES[run.module_key]
     if run.status != RunStatus.COMPLETED or run.output_snapshot is None:
         differences.append("The run did not complete, so there is no output to reproduce.")
     else:
         try:
-            again = engine.calculate(engine.PvStringInput.model_validate(run.input_snapshot))
+            again = module.calculate(module.input_model.model_validate(run.input_snapshot))
         except ValidationError as exc:
             differences.append(
                 f"The stored input is no longer accepted: {exc.error_count()} errors."
@@ -346,7 +501,7 @@ def reproduce(run: CalculationRun) -> ReproduceResult:
         run_id=run.id,
         reproduced=not differences,
         calculation_version_at_run=run.calculation_version,
-        calculation_version_now=engine.CALCULATION_VERSION,
+        calculation_version_now=module.version,
         engine_version_at_run=run.engine_version,
         engine_version_now=ENGINE_VERSION,
         differences=differences,

@@ -10,6 +10,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from azra_api.cables.models import CableRun
+from azra_api.cables.views import cable_run_outs, cable_runs_of
 from azra_api.core.clock import utcnow
 from azra_api.design.models import (
     ChangeSource,
@@ -49,6 +51,28 @@ from azra_api.projects.models import Project, ProjectType
 from azra_api.projects.service import record_activity
 
 _KW = Decimal(1000)
+_CABLE_RUN_COPY_FIELDS = (
+    "tag",
+    "circuit_kind",
+    "phase",
+    "from_label",
+    "to_label",
+    "one_way_length_m",
+    "design_current_a",
+    "design_current_basis",
+    "nominal_voltage_v",
+    "power_factor",
+    "cable_table_id",
+    "cable_table_row_id",
+    "derating_factors",
+    "voltage_drop_limit_pct",
+    "voltage_drop_limit_source",
+    "fault_current_a",
+    "clearing_time_s",
+    "k_value",
+    "k_source",
+    "notes",
+)
 
 
 def revision_code(number: int) -> str:
@@ -262,6 +286,17 @@ def create_revision(
                 orientation_group=st.orientation_group,
                 tilt_degrees=st.tilt_degrees,
                 notes=st.notes,
+            )
+        )
+    for cr in cable_runs_of(db, latest.id, latest.organization_id):
+        db.add(
+            CableRun(
+                organization_id=cr.organization_id,
+                project_id=cr.project_id,
+                design_revision_id=rev.id,
+                created_by=actor.id,
+                lineage_id=cr.lineage_id,
+                **{k: getattr(cr, k) for k in _CABLE_RUN_COPY_FIELDS},
             )
         )
     record_activity(
@@ -787,6 +822,7 @@ def detail(db: Session, project: Project, rev: DesignRevision) -> RevisionOut:
         configuration=_config_out(config),
         equipment=[_snapshot_out(s) for s in snaps],
         strings=[_string_out(r, labels) for r in strings_of(db, rev)],
+        cable_runs=cable_run_outs(db, cable_runs_of(db, rev.id, rev.organization_id)),
         warnings=warnings_for(project, config, snaps),
     )
 

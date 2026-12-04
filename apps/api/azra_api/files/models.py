@@ -28,6 +28,7 @@ class FileCategory(StrEnum):
     PHOTO = "photo"
     NOTES = "notes"
     CERTIFICATE_EVIDENCE = "certificate_evidence"
+    CABLE_TABLE_SOURCE = "cable_table_source"
     OTHER = "other"
 
 
