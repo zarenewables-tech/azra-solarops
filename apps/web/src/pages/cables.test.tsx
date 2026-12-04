@@ -344,4 +344,30 @@ describe("Cable tables page", () => {
     expect(await screen.findByRole("button", { name: "Add size" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark verified" })).not.toBeInTheDocument();
   });
+
+  it("imports tables from a file and reports they are unverified", async () => {
+    let list: CableTable[] = [];
+    const calls = mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET ${tables}`]: () => json(list),
+      [`POST ${tables}/import`]: () => {
+        list = [makeTable()];
+        return json({ created: [makeTable()], source_file_id: "f-1" }, 201);
+      },
+    });
+    renderApp("/equipment/cable-tables");
+    await userEvent.click(await screen.findByRole("button", { name: "Import from file" }));
+    const importButton = screen.getByRole("button", { name: "Import" });
+    expect(importButton).toBeDisabled();
+    await userEvent.upload(
+      screen.getByLabelText("Tables file (.json)"),
+      new File(['{"format":"azra-cable-tables/1","tables":[]}'], "t.json", {
+        type: "application/json",
+      }),
+    );
+    await userEvent.click(importButton);
+    expect(await screen.findByText(/Imported 1 table, all/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/import"))).toBe(true);
+    expect(await screen.findByRole("button", { name: /Synthetic table/ })).toBeInTheDocument();
+  });
 });

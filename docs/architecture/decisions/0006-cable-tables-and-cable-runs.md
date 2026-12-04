@@ -42,3 +42,14 @@ earlier runs immutable.
   best. Verified tables cannot change at all.
 - Parallel conductors, derived design currents and resistance temperature correction are left for
   review (see `docs/engineering-methods/cables.md`).
+
+## Addendum (2026-12-04): importing tables from a file
+
+`POST .../cable-tables/import` creates several tables from one JSON file (`azra-cable-tables/1`),
+all unverified, optionally linking one source document to all of them. Import never verifies:
+each table still needs an engineer's check against the source.
+
+Data transcribed from a published standard is not committed to this repository or shipped to
+every organisation, because standards are copyrighted and licensed per purchaser. Azra keeps its
+transcription of IS 3961 (Part 6):2016 in its own project files
+(`cable-data/IS3961-Part6-2016-current-ratings.json`) and imports it into its own organisation.

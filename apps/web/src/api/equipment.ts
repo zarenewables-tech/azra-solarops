@@ -612,4 +612,13 @@ export const cableTablesApi = {
   },
   verify: (orgId: string, id: string, decision: "verified" | "rejected", note?: string) =>
     apiPost<CableTable>(`${ct(orgId)}/${id}/verification`, { decision, note: note || null }),
+  importFile: (orgId: string, tablesFile: File, source: File | null) => {
+    const form = new FormData();
+    form.append("tables_file", tablesFile);
+    if (source) form.append("source", source);
+    return apiUpload<{ created: CableTableSummary[]; source_file_id: string | null }>(
+      `${ct(orgId)}/import`,
+      form,
+    );
+  },
 };

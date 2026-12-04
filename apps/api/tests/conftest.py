@@ -202,6 +202,9 @@ class Api:
             headers=self._headers(headers),
         )
 
+    def upload_files(self, url: str, files: dict[str, tuple[str, bytes, str]]) -> Any:
+        return self.client.post(url, files=files, headers=self._headers(None))
+
 
 @dataclass
 class ApiHarness:

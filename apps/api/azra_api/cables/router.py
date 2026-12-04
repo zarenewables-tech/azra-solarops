@@ -17,6 +17,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,6 +28,8 @@ from azra_api.cables.models import CableTable, CableTableRow
 from azra_api.cables.schemas import (
     CableRunIn,
     CableTableCopy,
+    CableTableImportFile,
+    CableTableImportResult,
     CableTableIn,
     CableTableOut,
     CableTableSummary,
@@ -119,6 +122,109 @@ def create_table(
     _audit(db, ctx, "cable_table.created", table.id, request, name=table.name)
     _commit_unique(db, _DUPLICATE_NAME)
     return service.detail(db, table)
+
+
+_MAX_IMPORT_BYTES = 2_000_000
+
+
+@tables_router.post(
+    "/import",
+    response_model=CableTableImportResult,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(check_upload_size)],
+)
+def import_tables(
+    request: Request,
+    ctx: CanManage,
+    db: DbSession,
+    settings: AppSettings,
+    storage: StorageDep,
+    limiter: RateLimiterDep,
+    tables_file: Annotated[UploadFile, File()],
+    source: Annotated[UploadFile | None, File()] = None,
+) -> CableTableImportResult:
+    """Create several cable tables from one JSON file (format ``azra-cable-tables/1``). All of
+    them start unverified; an optional source document is attached to every table created.
+    Nothing is created if any table or row is invalid or a name already exists."""
+    limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
+    raw = tables_file.file.read(_MAX_IMPORT_BYTES + 1)
+    if len(raw) > _MAX_IMPORT_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The tables file is too large.")
+    try:
+        parsed = CableTableImportFile.model_validate_json(raw)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(p) for p in first["loc"])
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"The tables file is not valid ({exc.error_count()} problems; first at {where}: "
+            f"{first['msg']}).",
+        ) from exc
+    names = [t.name for t in parsed.tables]
+    if len(names) != len(set(names)):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Table names in the file must be unique."
+        )
+    stored = None
+    if source is not None:
+        inspected = file_service.inspect_upload(source, settings.max_upload_bytes)
+        stored = file_service.store_upload(
+            db,
+            storage,
+            organization_id=ctx.organization.id,
+            project_id=None,
+            actor_id=ctx.user.id,
+            upload=inspected,
+            category=FileCategory.CABLE_TABLE_SOURCE,
+            description="Source for imported cable tables",
+            previous=None,
+        )
+    created: list[CableTable] = []
+    try:
+        for item in parsed.tables:
+            table = CableTable(
+                organization_id=ctx.organization.id,
+                created_by=ctx.user.id,
+                source_file_id=stored.id if stored else None,
+                **item.model_dump(exclude={"rows"}),
+            )
+            db.add(table)
+            db.flush()
+            for row in item.rows:
+                db.add(
+                    CableTableRow(
+                        organization_id=ctx.organization.id,
+                        created_by=ctx.user.id,
+                        cable_table_id=table.id,
+                        **service.row_values(row),
+                    )
+                )
+            db.flush()
+            created.append(table)
+        _audit(
+            db, ctx, "cable_table.imported", created[0].id, request, count=len(created),
+            names=names[:50], source_file_id=str(stored.id) if stored else None,
+        )  # fmt: skip
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if stored is not None:
+            storage.delete(stored.storage_key)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "A table with one of these names already exists, or a table repeats a size. "
+            "Nothing was imported.",
+        ) from exc
+    except Exception:
+        db.rollback()
+        if stored is not None:
+            storage.delete(stored.storage_key)
+        raise
+    counts = {t.id: len(item.rows) for t, item in zip(created, parsed.tables, strict=True)}
+    return CableTableImportResult(
+        created=[service.summary_of(t, counts[t.id]) for t in created],
+        source_file_id=stored.id if stored else None,
+    )
 
 
 @tables_router.get("/{table_id}", response_model=CableTableOut)

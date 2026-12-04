@@ -116,6 +116,19 @@ class RowOut(BaseModel):
     reactance_ohm_per_km: Decimal | None
 
 
+class CableTableImportItem(CableTableIn):
+    rows: Annotated[list[RowIn], Field(max_length=200)] = Field(default_factory=list)
+
+
+class CableTableImportFile(BaseModel):
+    """A file of cable tables to import. Everything imported starts unverified."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    format: Literal["azra-cable-tables/1"]
+    tables: Annotated[list[CableTableImportItem], Field(min_length=1, max_length=200)]
+
+
 class VerifyRequest(BaseModel):
     decision: Literal["verified", "rejected"]
     note: Text500 | None = None
@@ -133,6 +146,11 @@ class CableTableSummary(BaseModel):
     verification_status: VerificationStatus
     row_count: int
     archived: bool
+
+
+class CableTableImportResult(BaseModel):
+    created: list[CableTableSummary]
+    source_file_id: uuid.UUID | None
 
 
 class CableTableOut(CableTableSummary):

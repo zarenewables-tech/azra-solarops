@@ -166,6 +166,10 @@ def _summary(t: CableTable, row_count: int) -> CableTableSummary:
     )
 
 
+def summary_of(t: CableTable, row_count: int) -> CableTableSummary:
+    return _summary(t, row_count)
+
+
 def summaries(
     db: Session, org_id: uuid.UUID, *, country: str | None, include_archived: bool
 ) -> list[CableTableSummary]:
