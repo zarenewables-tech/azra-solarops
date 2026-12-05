@@ -160,6 +160,7 @@ def create_revision(
     reason: str,
     change_source: ChangeSource,
     ip: str | None,
+    outside_original_scope: bool = False,
 ) -> DesignRevision:
     # Serialise revision creation per project.
     db.execute(select(Project.id).where(Project.id == project.id).with_for_update())
@@ -239,6 +240,7 @@ def create_revision(
         revision_reason=reason,
         change_source=change_source,
         supersedes_revision_id=latest.id,
+        outside_original_scope=outside_original_scope,
     )
     db.add(rev)
     db.flush()
@@ -321,9 +323,18 @@ def create_revision(
         "design.revision_created",
         f"Design revision {rev.revision_code} started ({change_source.value.replace('_', ' ')}); "
         f"{latest.revision_code} is now read-only",
-        {"revision_id": str(rev.id), "reason": reason, "supersedes": latest.revision_code},
+        {
+            "revision_id": str(rev.id),
+            "reason": reason,
+            "supersedes": latest.revision_code,
+            "outside_original_scope": outside_original_scope,
+        },
         ip=ip,
     )
+    if outside_original_scope:
+        from azra_api.billing.service import charge_revision  # import cycle: billing reads design
+
+        charge_revision(db, project, rev, actor)
     return rev
 
 
@@ -743,6 +754,7 @@ def _summary(r: DesignRevision, count: int, people: dict[uuid.UUID, PersonRef]) 
         created_by=people.get(r.created_by) if r.created_by else None,
         created_at=r.created_at,
         superseded_at=r.superseded_at,
+        outside_original_scope=r.outside_original_scope,
     )
 
 

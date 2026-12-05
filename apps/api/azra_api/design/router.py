@@ -50,6 +50,7 @@ def create_revision(
         reason=body.revision_reason,
         change_source=body.change_source,
         ip=client_ip(request),
+        outside_original_scope=body.outside_original_scope,
     )
     db.commit()
     return service.detail(db, project, rev)

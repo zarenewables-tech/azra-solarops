@@ -31,6 +31,7 @@ class Permission(StrEnum):
     MEMBERS_MANAGE = "members.manage"
     AUDIT_READ = "audit.read"
     BILLING_MANAGE = "billing.manage"
+    BILLING_READ = "billing.read"
     CLIENTS_READ = "clients.read"
     CLIENTS_MANAGE = "clients.manage"
     PROJECTS_READ = "projects.read"
@@ -105,6 +106,8 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
     Permission.MEMBERS_MANAGE: _ADMINS,
     Permission.AUDIT_READ: _ADMINS,
     Permission.BILLING_MANAGE: frozenset({Role.ORG_OWNER}),
+    # Plan, balance and the credit ledger of the organisation (APP-27).
+    Permission.BILLING_READ: _ADMINS,
     # Client roles never use the internal project APIs: they reach only the client portal,
     # which shows their own client's projects and packages shared with them (ADR 0013).
     Permission.CLIENTS_READ: INTERNAL_ROLES,

@@ -21,6 +21,7 @@ export type Permission =
   | "members.manage"
   | "audit.read"
   | "billing.manage"
+  | "billing.read"
   | "clients.read"
   | "clients.manage"
   | "projects.read"

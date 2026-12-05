@@ -113,8 +113,9 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 ## Sprint 9 — Quotes, subscriptions and credits
 
-- [ ] Market-aware plan catalogue (prices as data with effective dates)
-- [ ] Quotes and approval; project-credit ledger
+- [x] Market-aware plan catalogue (prices as data with effective dates) (part 1, ADR 0015)
+- [x] Project-credit ledger, charged once and reconciled (part 1, ADR 0015)
+- [ ] Quotes and approval (part 2)
 - [ ] India gateway and US provider adapters; webhook idempotency; invoice export
 
 **Done when:** credits are charged once, reconciled and visible to the organisation owner.

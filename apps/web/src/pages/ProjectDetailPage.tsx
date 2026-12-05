@@ -9,7 +9,6 @@ import {
   PHASE_LABELS,
   PRIORITY_LABELS,
   REVIEW_LABELS,
-  SIGNOFF_STATUSES,
   STATUS_LABELS,
   TYPE_LABELS,
 } from "../api/labels";
@@ -55,7 +54,7 @@ function StatusControl({
     },
   });
   const choices = (Object.keys(STATUS_LABELS) as ProjectStatus[])
-    .filter((s) => s !== project.status && !SIGNOFF_STATUSES.includes(s))
+    .filter((s) => s !== project.status)
     .map((s) => ({ value: s, label: STATUS_LABELS[s] }));
   return (
     <form
@@ -86,8 +85,9 @@ function StatusControl({
         Update status
       </Button>
       <p className="text-xs text-slate-500 sm:col-span-3">
-        “Approved for issue” and “Delivered” need the approving-engineer sign-off workflow, which
-        arrives in a later release. Engineering statuses need a complete intake.
+        “Approved for issue” needs the latest design revision approved by an approving engineer, and
+        “Delivered” needs it issued. Engineering statuses need a complete intake. Starting
+        engineering uses project credits when your organisation has a plan.
       </p>
       {change.isError ? (
         <div className="sm:col-span-3">

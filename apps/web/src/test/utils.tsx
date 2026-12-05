@@ -72,6 +72,7 @@ const PERMS: Record<string, Permission[]> = {
   org_owner: [
     "audit.read",
     "billing.manage",
+    "billing.read",
     "members.manage",
     "members.read",
     "org.read",
@@ -80,6 +81,7 @@ const PERMS: Record<string, Permission[]> = {
   ],
   org_admin: [
     "audit.read",
+    "billing.read",
     "members.manage",
     "members.read",
     "org.read",
