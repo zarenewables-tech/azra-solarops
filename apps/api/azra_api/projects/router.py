@@ -33,6 +33,7 @@ from azra_api.projects.schemas import (
     AuthorityUpdate,
     DeliverablesUpdate,
     IntakeReport,
+    JurisdictionProfileLink,
     PersonRef,
     ProjectCreate,
     ProjectOut,
@@ -264,6 +265,23 @@ def acknowledge_unverified(
 ) -> ProjectOut:
     project = service.get_project_or_404(db, ctx.organization.id, project_id)
     service.acknowledge_unverified(db, project=project, actor=ctx.user, ip=client_ip(request))
+    db.commit()
+    return service.detail(db, project)
+
+
+@router.put("/{project_id}/jurisdiction-profile", response_model=ProjectOut)
+def link_jurisdiction_profile(
+    project_id: uuid.UUID,
+    body: JurisdictionProfileLink,
+    request: Request,
+    ctx: CanAcknowledge,
+    db: DbSession,
+) -> ProjectOut:
+    """Linking a verified profile is an engineering-review act (blueprint 3, 9.1 step 2)."""
+    project = service.get_project_or_404(db, ctx.organization.id, project_id)
+    service.link_jurisdiction_profile(
+        db, project=project, actor=ctx.user, profile_id=body.profile_id, ip=client_ip(request)
+    )
     db.commit()
     return service.detail(db, project)
 

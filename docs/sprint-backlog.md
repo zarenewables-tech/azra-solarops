@@ -87,7 +87,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 - [x] Versioned rule packs (India and US separate): effective dates, two-person review, publish gate with per-rule regression tests, immutable once published (ADR 0007)
 - [x] Project selects one published pack; runs record pack id, version, content hash and provenance; reproducible from the snapshot
 - [ ] **Blocked on Azra:** actual rule values (India national baseline, US code profile) entered from licensed sources and approved by two admins
-- [ ] State/DISCOM and AHJ/utility jurisdiction profile schema, evidence and verification workflow (part 2)
+- [x] State/DISCOM and AHJ/utility jurisdiction profiles: adopted editions, checklist, evidence, re-review date, two-person verification, project link and automatic expiry (ADR 0008)
 - [ ] **Blocked on Azra:** verified pilot profile(s) (blueprint 33: Delhi NCR entities; one or two US AHJs)
 
 **Done when:** a project run records the exact rule version used and can be reproduced later.

@@ -35,7 +35,9 @@ from azra_api.projects.models import Project, ProjectAuthorityProfile, VerifiedS
 from azra_api.projects.service import (
     UNVERIFIED_LABEL,
     VERIFIED_LABEL,
+    effective_status,
     get_authority,
+    linked_profile,
     record_activity,
 )
 from azra_api.rules import service as rules
@@ -370,6 +372,20 @@ def run_module(
             )
     raw, provenance = module.gather(db, rev)
     profile = get_authority(db, project)
+    linked = linked_profile(db, profile)
+    provenance = {
+        **provenance,
+        "jurisdiction_profile": {
+            "id": str(linked.id),
+            "profile_key": linked.profile_key,
+            "version": linked.profile_version,
+            "status_at_run": linked.status.value,
+            "review_due_at": linked.review_due_at.isoformat() if linked.review_due_at else None,
+            "verified_at": linked.verified_at.isoformat() if linked.verified_at else None,
+        }
+        if linked
+        else None,
+    }
     output: CalculationOutput | None = None
     errors: list[str] = []
     try:
@@ -389,7 +405,7 @@ def run_module(
         engine_version=ENGINE_VERSION,
         git_commit=git_commit,
         country_code=project.country_code,
-        jurisdiction_status=profile.verified_status.value,
+        jurisdiction_status=effective_status(db, profile).value,
         rule_pack_id=str(pack.id) if pack else None,
         rule_pack_version=pack.version if pack else None,
         input_snapshot=snapshot,

@@ -21,7 +21,9 @@ from azra_api.core.http import client_ip
 from azra_api.identity.deps import AuthenticatedUser, CurrentUser, DbSession, PlatformAdmin
 from azra_api.rules import service
 from azra_api.rules.models import (
+    JurisdictionProfile,
     PackStatus,
+    ProfileStatus,
     RulePack,
     RulePackRule,
     SourceRegion,
@@ -35,6 +37,10 @@ from azra_api.rules.schemas import (
     PackOut,
     PackSummary,
     PackUpdate,
+    ProfileFields,
+    ProfileIn,
+    ProfileOut,
+    ProfileSummary,
     ReviewIn,
     RuleIn,
     SourceIn,
@@ -118,6 +124,24 @@ def list_packs(
 def get_pack(pack_id: uuid.UUID, current: AuthenticatedUser, db: DbSession) -> PackOut:
     pack = service.get_pack_or_404(db, pack_id, admin=current.user.is_platform_admin)
     return service.detail(db, pack)
+
+
+@rules_router.get("/jurisdictions", response_model=list[ProfileSummary])
+def list_profiles(
+    current: AuthenticatedUser,
+    db: DbSession,
+    country: Annotated[Literal["IN", "US"] | None, Query()] = None,
+    status_filter: Annotated[ProfileStatus | None, Query(alias="status")] = None,
+) -> list[ProfileSummary]:
+    return service.list_profiles(
+        db, admin=current.user.is_platform_admin, country=country, status_filter=status_filter
+    )
+
+
+@rules_router.get("/jurisdictions/{profile_id}", response_model=ProfileOut)
+def get_profile(profile_id: uuid.UUID, current: AuthenticatedUser, db: DbSession) -> ProfileOut:
+    profile = service.get_profile_or_404(db, profile_id, admin=current.user.is_platform_admin)
+    return service.profile_detail(db, profile)
 
 
 # ---- standards sources (platform admin) ----------------------------------------------------
@@ -454,3 +478,219 @@ def new_version(
     _pack_audit(db, admin, "rule_pack.version_created", pack, request, from_version=old.version)
     db.commit()
     return service.detail(db, pack)
+
+
+# ---- jurisdiction profiles (platform admin) ------------------------------------------------
+
+_DUPLICATE_PROFILE = "This profile already has that version."
+_DATE_FIELDS = ("review_due_at", "recommended_rule_pack_id")
+
+
+def _profile_audit(
+    db: Session,
+    admin: CurrentUser,
+    event: str,
+    profile: JurisdictionProfile,
+    request: Request,
+    **extra: Any,
+) -> None:
+    _audit(
+        db, admin, event, "jurisdiction_profile", profile.id, request,
+        profile_key=profile.profile_key, version=profile.profile_version, **extra,
+    )  # fmt: skip
+
+
+def _apply_fields(db: Session, profile: JurisdictionProfile, body: ProfileFields) -> list[str]:
+    changes = body.model_dump(mode="json", exclude_unset=True)
+    if "recommended_rule_pack_id" in changes and body.recommended_rule_pack_id is not None:
+        pack = service.get_pack_or_404(db, body.recommended_rule_pack_id, admin=True)
+        if pack.country_code != profile.country_code:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "The recommended rule pack must be for the same country.",
+            )
+        changes["recommended_rule_pack_id"] = pack.id
+    if "review_due_at" in changes:
+        changes["review_due_at"] = body.review_due_at
+    for key, value in changes.items():
+        if value is None and key not in _DATE_FIELDS:
+            continue
+        setattr(profile, key, value)
+    return sorted(changes)
+
+
+@admin_router.post(
+    "/jurisdiction-profiles", response_model=ProfileOut, status_code=status.HTTP_201_CREATED
+)
+def create_profile(
+    body: ProfileIn, request: Request, admin: PlatformAdmin, db: DbSession
+) -> ProfileOut:
+    profile = JurisdictionProfile(
+        profile_key=body.profile_key,
+        profile_version=body.profile_version,
+        name=body.name,
+        country_code=body.country_code,
+        jurisdiction_level=body.jurisdiction_level,
+        status=ProfileStatus.DRAFT,
+        created_by=admin.user.id,
+    )
+    _apply_fields(db, profile, body)
+    db.add(profile)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, _DUPLICATE_PROFILE) from exc
+    _profile_audit(db, admin, "jurisdiction_profile.created", profile, request)
+    db.commit()
+    return service.profile_detail(db, profile)
+
+
+@admin_router.patch("/jurisdiction-profiles/{profile_id}", response_model=ProfileOut)
+def update_profile(
+    profile_id: uuid.UUID,
+    body: ProfileFields,
+    request: Request,
+    admin: PlatformAdmin,
+    db: DbSession,
+) -> ProfileOut:
+    profile = service.get_profile_or_404(db, profile_id, admin=True)
+    service.require_profile_draft(profile)
+    fields = _apply_fields(db, profile, body)
+    _profile_audit(db, admin, "jurisdiction_profile.updated", profile, request, fields=fields)
+    db.commit()
+    return service.profile_detail(db, profile)
+
+
+@admin_router.delete("/jurisdiction-profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_profile_draft(
+    profile_id: uuid.UUID, request: Request, admin: PlatformAdmin, db: DbSession
+) -> Response:
+    profile = service.get_profile_or_404(db, profile_id, admin=True)
+    service.require_profile_draft(profile)
+    _profile_audit(db, admin, "jurisdiction_profile.draft_deleted", profile, request)
+    db.delete(profile)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@admin_router.post("/jurisdiction-profiles/{profile_id}/submit", response_model=ProfileOut)
+def submit_profile(
+    profile_id: uuid.UUID, request: Request, admin: PlatformAdmin, db: DbSession
+) -> ProfileOut:
+    profile = service.get_profile_or_404(db, profile_id, admin=True)
+    service.require_profile_draft(profile)
+    service.check_reviewable(profile)
+    profile.status = ProfileStatus.IN_REVIEW
+    profile.submitted_by = admin.user.id
+    profile.submitted_at = utcnow()
+    _profile_audit(db, admin, "jurisdiction_profile.submitted", profile, request)
+    db.commit()
+    return service.profile_detail(db, profile)
+
+
+def _require_profile_in_review(profile: JurisdictionProfile) -> None:
+    if profile.status != ProfileStatus.IN_REVIEW:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This profile is not waiting for review.")
+
+
+@admin_router.post("/jurisdiction-profiles/{profile_id}/verify", response_model=ProfileOut)
+def verify_profile(
+    profile_id: uuid.UUID, body: ReviewIn, request: Request, admin: PlatformAdmin, db: DbSession
+) -> ProfileOut:
+    """A competent reviewer, other than the submitter, confirms the evidence (blueprint 5.5)."""
+    profile = service.get_profile_or_404(db, profile_id, admin=True)
+    _require_profile_in_review(profile)
+    if profile.submitted_by == admin.user.id:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "A different platform administrator must review and verify this profile.",
+        )
+    service.check_reviewable(profile)
+    profile.status = ProfileStatus.VERIFIED
+    profile.verified_by = admin.user.id
+    profile.verified_at = utcnow()
+    profile.review_note = body.note
+    _profile_audit(db, admin, "jurisdiction_profile.verified", profile, request, note=body.note)
+    db.commit()
+    return service.profile_detail(db, profile)
+
+
+@admin_router.post("/jurisdiction-profiles/{profile_id}/reject", response_model=ProfileOut)
+def reject_profile(
+    profile_id: uuid.UUID, body: ReviewIn, request: Request, admin: PlatformAdmin, db: DbSession
+) -> ProfileOut:
+    profile = service.get_profile_or_404(db, profile_id, admin=True)
+    _require_profile_in_review(profile)
+    profile.status = ProfileStatus.DRAFT
+    profile.review_note = body.note
+    profile.submitted_by = None
+    profile.submitted_at = None
+    _profile_audit(db, admin, "jurisdiction_profile.returned_to_draft", profile, request)
+    db.commit()
+    return service.profile_detail(db, profile)
+
+
+@admin_router.post("/jurisdiction-profiles/{profile_id}/withdraw", response_model=ProfileOut)
+def withdraw_profile(
+    profile_id: uuid.UUID, body: ReviewIn, request: Request, admin: PlatformAdmin, db: DbSession
+) -> ProfileOut:
+    """Projects that use a withdrawn profile show their jurisdiction as expired."""
+    profile = service.get_profile_or_404(db, profile_id, admin=True)
+    if profile.status != ProfileStatus.VERIFIED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only a verified profile can be withdrawn.")
+    profile.status = ProfileStatus.WITHDRAWN
+    profile.withdrawn_by = admin.user.id
+    profile.withdrawn_at = utcnow()
+    _profile_audit(db, admin, "jurisdiction_profile.withdrawn", profile, request, note=body.note)
+    db.commit()
+    return service.profile_detail(db, profile)
+
+
+@admin_router.post(
+    "/jurisdiction-profiles/{profile_id}/new-version",
+    response_model=ProfileOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def new_profile_version(
+    profile_id: uuid.UUID, body: NewVersionIn, request: Request, admin: PlatformAdmin, db: DbSession
+) -> ProfileOut:
+    old = service.get_profile_or_404(db, profile_id, admin=True)
+    if old.status not in (ProfileStatus.VERIFIED, ProfileStatus.WITHDRAWN):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Edit the draft directly; only verified profiles are copied."
+        )
+    profile = JurisdictionProfile(
+        profile_key=old.profile_key,
+        profile_version=body.version,
+        name=old.name,
+        country_code=old.country_code,
+        jurisdiction_level=old.jurisdiction_level,
+        state_region=old.state_region,
+        county_city=old.county_city,
+        authority_name=old.authority_name,
+        utility_name=old.utility_name,
+        regulator_name=old.regulator_name,
+        code_editions=old.code_editions,
+        checklist_items=old.checklist_items,
+        evidence=old.evidence,
+        notes=old.notes,
+        recommended_rule_pack_id=old.recommended_rule_pack_id,
+        change_summary=body.change_summary,
+        review_due_at=None,
+        status=ProfileStatus.DRAFT,
+        previous_version_id=old.id,
+        created_by=admin.user.id,
+    )
+    db.add(profile)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, _DUPLICATE_PROFILE) from exc
+    _profile_audit(
+        db, admin, "jurisdiction_profile.version_created", profile, request,
+        from_version=old.profile_version,
+    )  # fmt: skip
+    db.commit()
+    return service.profile_detail(db, profile)

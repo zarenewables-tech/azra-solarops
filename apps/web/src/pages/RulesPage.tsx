@@ -4,7 +4,9 @@ import { Link, useNavigate } from "react-router";
 
 import {
   PACK_STATUS_LABELS,
+  PROFILE_STATUS_LABELS,
   packTone,
+  profileTone,
   SOURCE_STATUS_LABELS,
   rulesApi,
   type JurisdictionLevel,
@@ -23,6 +25,7 @@ import {
   TextField,
 } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
+import { NewProfileForm } from "./JurisdictionProfilePage";
 
 const sourceTone = (s: SourceStatus) =>
   s === "verified" ? "success" : s === "superseded" ? "neutral" : "warning";
@@ -335,6 +338,11 @@ export function RulesPage() {
     queryFn: () => rulesApi.packs(country || undefined),
   });
   const sources = useQuery({ queryKey: ["rules", "sources"], queryFn: rulesApi.sources });
+  const [newProfile, setNewProfile] = useState(false);
+  const profiles = useQuery({
+    queryKey: ["rules", "profiles", country],
+    queryFn: () => rulesApi.profiles(country || undefined),
+  });
 
   return (
     <>
@@ -437,6 +445,67 @@ export function RulesPage() {
               </tbody>
             </table>
           </div>
+        ) : null}
+      </Card>
+
+      <Card
+        title="Jurisdiction profiles"
+        actions={
+          isAdmin && !newProfile ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setNewProfile(true);
+              }}
+            >
+              New profile
+            </Button>
+          ) : null
+        }
+      >
+        <p className="mb-3 text-sm text-slate-600">
+          A profile records one jurisdiction&apos;s adopted code editions, utility or DISCOM process
+          and submission checklist, each backed by evidence such as an official web page. India
+          profiles name the state and DISCOM; US profiles name the AHJ and its adopted NEC edition.
+          A second administrator verifies it, and it must be reviewed again by its due date. Until a
+          verified profile is linked, project outputs say{" "}
+          <span className="italic">
+            &ldquo;Engineering worksheet &mdash; jurisdiction compliance not verified&rdquo;
+          </span>
+          .
+        </p>
+        {newProfile ? (
+          <NewProfileForm
+            onClose={() => {
+              setNewProfile(false);
+            }}
+          />
+        ) : null}
+        {profiles.isPending ? <p className="text-sm text-slate-600">Loading profiles…</p> : null}
+        {profiles.isError ? <Alert tone="error">{errorText(profiles.error)}</Alert> : null}
+        {profiles.data?.length === 0 ? (
+          <p className="text-sm text-slate-600">
+            No jurisdiction profiles {isAdmin ? "yet" : "have been verified yet"}.
+          </p>
+        ) : null}
+        {profiles.data?.length ? (
+          <ul className="divide-y divide-slate-100">
+            {profiles.data.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                <Link to={`/rules/jurisdictions/${p.id}`} className="font-medium underline">
+                  {p.label}
+                </Link>
+                <Badge>{p.country_code}</Badge>
+                <Badge tone={profileTone(p)}>{PROFILE_STATUS_LABELS[p.status]}</Badge>
+                {p.status === "verified" && !p.current ? (
+                  <Badge tone="warning">Review overdue</Badge>
+                ) : null}
+                {p.review_due_at ? (
+                  <span className="text-slate-500">Review due {p.review_due_at}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         ) : null}
       </Card>
 

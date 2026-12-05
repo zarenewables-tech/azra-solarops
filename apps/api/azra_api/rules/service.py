@@ -13,17 +13,28 @@ from sqlalchemy.orm import Session
 from azra_api.core.clock import utcnow
 from azra_api.identity.models import User
 from azra_api.projects.models import Project, ProjectAuthorityProfile
-from azra_api.rules.models import PackStatus, RulePack, RulePackRule, SourceStatus, StandardsSource
+from azra_api.rules.models import (
+    JurisdictionProfile,
+    PackStatus,
+    ProfileStatus,
+    RulePack,
+    RulePackRule,
+    SourceStatus,
+    StandardsSource,
+)
 from azra_api.rules.schemas import (
     CaseResultOut,
     PackOut,
     PackSummary,
     PersonRef,
+    ProfileOut,
+    ProfileSummary,
     RuleOut,
     SourceOut,
 )
 from calculation_engine.rules import CATALOGUE, RuleKey
 from rules_engine import packs as gate
+from rules_engine import profiles as profile_gate
 
 USABLE = (PackStatus.PUBLISHED,)
 
@@ -365,3 +376,154 @@ def calculation_input(pack: RulePack) -> dict[str, Any]:
         msg = "A published pack always has frozen content."
         raise RuntimeError(msg)
     return {**pack.content, "content_sha256": pack.content_sha256}
+
+
+# ---- jurisdiction profiles ----------------------------------------------------------------
+
+
+def today() -> date:
+    return utcnow().date()
+
+
+def get_profile_or_404(db: Session, profile_id: uuid.UUID, *, admin: bool) -> JurisdictionProfile:
+    profile = db.get(JurisdictionProfile, profile_id)
+    if profile is None or (
+        not admin and profile.status not in (ProfileStatus.VERIFIED, ProfileStatus.WITHDRAWN)
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Jurisdiction profile not found.")
+    return profile
+
+
+def require_profile_draft(profile: JurisdictionProfile) -> None:
+    if profile.status != ProfileStatus.DRAFT:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"This profile is {profile.status.value.replace('_', ' ')}; only a draft can change."
+            " Create a new version instead.",
+        )
+
+
+def profile_current(profile: JurisdictionProfile) -> bool:
+    return profile.status == ProfileStatus.VERIFIED and profile_gate.is_current(
+        profile.review_due_at, today()
+    )
+
+
+def profile_summary(profile: JurisdictionProfile) -> ProfileSummary:
+    return ProfileSummary(
+        id=profile.id,
+        profile_key=profile.profile_key,
+        profile_version=profile.profile_version,
+        name=profile.name,
+        label=f"{profile.name} v{profile.profile_version}",
+        country_code=profile.country_code,
+        jurisdiction_level=profile.jurisdiction_level,
+        state_region=profile.state_region,
+        county_city=profile.county_city,
+        authority_name=profile.authority_name,
+        utility_name=profile.utility_name,
+        status=profile.status,
+        current=profile_current(profile),
+        review_due_at=profile.review_due_at,
+        verified_at=profile.verified_at,
+    )
+
+
+def draft_profile(profile: JurisdictionProfile) -> profile_gate.DraftProfile:
+    return profile_gate.DraftProfile(
+        country_code=profile.country_code,
+        jurisdiction_level=profile.jurisdiction_level.value,
+        state_region=profile.state_region,
+        authority_name=profile.authority_name,
+        utility_name=profile.utility_name,
+        review_due_at=profile.review_due_at,
+        code_editions=profile.code_editions,
+        checklist_items=profile.checklist_items,
+        evidence=profile.evidence,
+    )
+
+
+def check_reviewable(profile: JurisdictionProfile) -> None:
+    problems = profile_gate.profile_problems(draft_profile(profile), today())
+    if problems:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {"message": "This profile cannot go to review yet.", "problems": problems},
+        )
+
+
+def list_profiles(
+    db: Session, *, admin: bool, country: str | None, status_filter: ProfileStatus | None
+) -> list[ProfileSummary]:
+    query = select(JurisdictionProfile).order_by(
+        JurisdictionProfile.country_code,
+        JurisdictionProfile.state_region,
+        JurisdictionProfile.profile_key,
+        JurisdictionProfile.created_at.desc(),
+    )
+    if country:
+        query = query.where(JurisdictionProfile.country_code == country)
+    if status_filter:
+        query = query.where(JurisdictionProfile.status == status_filter)
+    if not admin:
+        query = query.where(
+            JurisdictionProfile.status.in_([ProfileStatus.VERIFIED, ProfileStatus.WITHDRAWN])
+        )
+    return [profile_summary(p) for p in db.scalars(query)]
+
+
+def profile_detail(db: Session, profile: JurisdictionProfile) -> ProfileOut:
+    db.refresh(profile)
+    who = people(
+        db,
+        {
+            profile.created_by,
+            profile.submitted_by,
+            profile.verified_by,
+            profile.withdrawn_by,
+        },
+    )
+    pack = (
+        db.get(RulePack, profile.recommended_rule_pack_id)
+        if profile.recommended_rule_pack_id
+        else None
+    )
+    return ProfileOut(
+        **profile_summary(profile).model_dump(),
+        regulator_name=profile.regulator_name,
+        code_editions=profile.code_editions,
+        checklist_items=profile.checklist_items,
+        evidence=profile.evidence,
+        notes=profile.notes,
+        recommended_rule_pack=summary(pack, len(rules_of(db, pack))) if pack else None,
+        change_summary=profile.change_summary,
+        previous_version_id=profile.previous_version_id,
+        created_by=who.get(profile.created_by) if profile.created_by else None,
+        submitted_by=who.get(profile.submitted_by) if profile.submitted_by else None,
+        submitted_at=profile.submitted_at,
+        verified_by=who.get(profile.verified_by) if profile.verified_by else None,
+        review_note=profile.review_note,
+        withdrawn_by=who.get(profile.withdrawn_by) if profile.withdrawn_by else None,
+        withdrawn_at=profile.withdrawn_at,
+        review_problems=profile_gate.profile_problems(draft_profile(profile), today())
+        if profile.status in (ProfileStatus.DRAFT, ProfileStatus.IN_REVIEW)
+        else [],
+        created_at=profile.created_at,
+        updated_at=profile.updated_at,
+    )
+
+
+def profile_problem(profile: JurisdictionProfile, project: Project) -> str | None:
+    """Why ``profile`` cannot verify ``project``'s jurisdiction now, or None."""
+    label = f"{profile.name} v{profile.profile_version}"
+    if profile.status != ProfileStatus.VERIFIED:
+        return f"Jurisdiction profile {label} is {profile.status.value.replace('_', ' ')}."
+    if profile.country_code != project.country_code.value:
+        return (
+            f"Jurisdiction profile {label} is for {profile.country_code}; this project is in"
+            f" {project.country_code.value}."
+        )
+    if not profile_gate.is_current(profile.review_due_at, today()):
+        due = profile.review_due_at.isoformat() if profile.review_due_at else "—"
+        return f"Jurisdiction profile {label} was due for re-review on {due}."
+    return None

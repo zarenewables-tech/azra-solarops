@@ -26,6 +26,24 @@ Key reminders from blueprint Part B and section 35:
 6. To correct or update a pack, start a new version. Retiring a pack stops new runs with it;
    earlier runs keep the values they used.
 
+## How a jurisdiction becomes verified (ADR 0008)
+
+1. A platform admin creates a draft **jurisdiction profile** on the Standards & rules screen:
+   India profiles name the state/UT and DISCOM; US profiles name the AHJ (and utility).
+2. The admin records each **adopted** code edition (for US profiles at least the NEC, `NFPA 70`),
+   the date it took effect there, local amendments, and the evidence of adoption. Never copy the
+   latest published edition without evidence that the authority adopted it.
+3. The admin lists the authority's or utility's submission checklist, each item with where it
+   comes from, the evidence documents (link or reference and the date checked), and a re-review
+   date.
+4. The admin submits it; a **different** admin checks the evidence and verifies it. It is then
+   locked; corrections are new versions.
+5. On a project, an engineer links the verified profile and confirms it covers the site. The
+   unverified label is replaced. If the profile is withdrawn or passes its re-review date, the
+   project shows the jurisdiction as expired again.
+
+A verified profile never means the project is compliant, permit-ready or approved.
+
 ## Rule keys (calculation engine version 1.1.0)
 
 | Key | Parameters | Used by |

@@ -16,6 +16,7 @@ import {
   type Project,
   type ProjectStatus,
 } from "../api/projects";
+import { rulesApi } from "../api/rules";
 import { useAuth } from "../auth/authState";
 import { Alert, Badge, Button, SelectField, TextField } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
@@ -38,6 +39,136 @@ export function StatusBadge({ status }: { status: ProjectStatus }) {
  * Always visible while the project has no verified jurisdiction profile (blueprint 3, 23).
  * There is intentionally no green "compliant" state anywhere in the product.
  */
+function LinkedProfileLine({ project }: { project: Project }) {
+  const profile = project.jurisdiction.profile;
+  if (!profile) return null;
+  return (
+    <p>
+      Jurisdiction profile: <span className="font-medium">{profile.label}</span>
+      {profile.linked_by ? `, linked by ${profile.linked_by.full_name}` : ""}
+      {profile.linked_at ? ` on ${new Date(profile.linked_at).toLocaleDateString()}` : ""}
+      {profile.review_due_at ? `. Next review due ${profile.review_due_at}` : ""}.
+    </p>
+  );
+}
+
+/** Link a verified, current jurisdiction profile of the project's country, or unlink it. */
+function ProfileLinkControl({
+  project,
+  onChanged,
+}: {
+  project: Project;
+  onChanged: (p: Project) => void;
+}) {
+  const { membership } = useAuth();
+  const orgId = membership?.organization.id ?? "";
+  const [open, setOpen] = useState(false);
+  const [choice, setChoice] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const linked = project.jurisdiction.profile;
+  const profiles = useQuery({
+    queryKey: ["rules", "profiles", project.country_code],
+    queryFn: () => rulesApi.profiles(project.country_code),
+    enabled: open,
+  });
+  const link = useMutation({
+    mutationFn: (profileId: string | null) =>
+      projectsApi.linkJurisdictionProfile(orgId, project.id, profileId),
+    onSuccess: (p) => {
+      setOpen(false);
+      setChoice("");
+      setConfirmed(false);
+      onChanged(p);
+    },
+  });
+  const usable = (profiles.data ?? []).filter((p) => p.status === "verified" && p.current);
+  if (!open) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          {linked ? "Change jurisdiction profile" : "Link a verified jurisdiction profile"}
+        </Button>
+        {linked ? (
+          <Button
+            variant="secondary"
+            busy={link.isPending}
+            onClick={() => {
+              link.mutate(null);
+            }}
+          >
+            Unlink profile
+          </Button>
+        ) : null}
+        {link.isError ? <Alert tone="error">{errorText(link.error)}</Alert> : null}
+      </div>
+    );
+  }
+  return (
+    <form
+      className="space-y-2 rounded-md border border-slate-200 bg-white p-3 text-slate-900"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (choice) link.mutate(choice);
+      }}
+    >
+      {profiles.isPending ? <p>Loading verified profiles…</p> : null}
+      {profiles.isError ? <Alert tone="error">{errorText(profiles.error)}</Alert> : null}
+      {profiles.isSuccess && usable.length === 0 ? (
+        <p>
+          No verified, in-date jurisdiction profile exists for this country yet. Azra platform
+          administrators add them under Standards &amp; rules.
+        </p>
+      ) : null}
+      {usable.length > 0 ? (
+        <>
+          <SelectField
+            label="Verified jurisdiction profile"
+            value={choice}
+            onChange={setChoice}
+            options={[
+              { value: "", label: "Choose a profile" },
+              ...usable.map((p) => ({ value: p.id, label: p.label })),
+            ]}
+          />
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={confirmed}
+              onChange={(e) => {
+                setConfirmed(e.target.checked);
+              }}
+            />
+            <span className="italic">{project.jurisdiction.link_statement}</span>
+          </label>
+        </>
+      ) : null}
+      {link.isError ? <Alert tone="error">{errorText(link.error)}</Alert> : null}
+      <div className="flex gap-2">
+        {usable.length > 0 ? (
+          <Button type="submit" busy={link.isPending} disabled={!choice || !confirmed}>
+            Link profile
+          </Button>
+        ) : null}
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setOpen(false);
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function JurisdictionBanner({
   project,
   onChanged,
@@ -48,12 +179,26 @@ export function JurisdictionBanner({
   const { membership, can } = useAuth();
   const orgId = membership?.organization.id ?? "";
   const j = project.jurisdiction;
+  const canLink = can("jurisdiction.acknowledge");
   const ack = useMutation({
     mutationFn: () => projectsApi.acknowledgeUnverified(orgId, project.id),
     onSuccess: onChanged,
   });
   if (j.verified_status === "verified") {
-    return <Alert tone="info">{j.label}</Alert>;
+    return (
+      <div
+        role="status"
+        className="space-y-2 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950"
+      >
+        <p className="font-semibold">{j.label}</p>
+        <LinkedProfileLine project={project} />
+        <p>
+          A verified profile records where the jurisdiction&apos;s requirements come from. It does
+          not make the project compliant, permit-ready or approved.
+        </p>
+        {canLink ? <ProfileLinkControl project={project} onChanged={onChanged} /> : null}
+      </div>
+    );
   }
   return (
     <div
@@ -62,13 +207,17 @@ export function JurisdictionBanner({
     >
       <p className="font-semibold">{j.label}</p>
       <p>{j.message}</p>
+      {j.profile ? <LinkedProfileLine project={project} /> : null}
+      {j.profile?.problem && j.profile.problem !== j.message ? (
+        <p className="font-medium">{j.profile.problem}</p>
+      ) : null}
       {j.acknowledged ? (
         <p>
           Acknowledged by {j.acknowledged_by?.full_name ?? "a reviewer"}
           {j.acknowledged_at ? ` on ${new Date(j.acknowledged_at).toLocaleString()}` : ""}. This
           does not verify the jurisdiction.
         </p>
-      ) : can("jurisdiction.acknowledge") ? (
+      ) : canLink ? (
         <div className="space-y-2">
           <p className="italic">{j.acknowledgement_statement}</p>
           {ack.isError ? <Alert tone="error">{errorText(ack.error)}</Alert> : null}
@@ -88,6 +237,7 @@ export function JurisdictionBanner({
           starts.
         </p>
       )}
+      {canLink ? <ProfileLinkControl project={project} onChanged={onChanged} /> : null}
     </div>
   );
 }

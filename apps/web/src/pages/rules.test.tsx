@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import type { Pack, PackSummary, StandardsSource } from "../api/rules";
+import type { Pack, PackSummary, Profile, ProfileSummary, StandardsSource } from "../api/rules";
 import { makeProject, PID } from "../test/projectFixture";
 import { ORG_ID, json, makeMe, mockApi, renderApp } from "../test/utils";
 
@@ -63,6 +63,49 @@ function makePack(overrides: Partial<Pack> = {}): Pack {
   };
 }
 
+const PROFILE_SUMMARY: ProfileSummary = {
+  id: "j-1",
+  profile_key: "syn-in-dl",
+  profile_version: "1",
+  name: "SYNTHETIC Delhi DISCOM profile",
+  label: "SYNTHETIC Delhi DISCOM profile v1",
+  country_code: "IN",
+  jurisdiction_level: "utility",
+  state_region: "SYNTHETIC state",
+  county_city: "",
+  authority_name: "",
+  utility_name: "SYNTHETIC DISCOM",
+  status: "verified",
+  current: true,
+  review_due_at: "2027-06-01",
+  verified_at: "2026-12-05T00:00:00Z",
+};
+
+function makeProfile(overrides: Partial<Profile> = {}): Profile {
+  return {
+    ...PROFILE_SUMMARY,
+    regulator_name: "",
+    code_editions: [],
+    checklist_items: [{ item: "SYNTHETIC checklist item", evidence: "SYNTHETIC web page" }],
+    evidence: [{ label: "SYNTHETIC web page", url: "https://example.com/syn", accessed: null }],
+    notes: "",
+    recommended_rule_pack: null,
+    change_summary: "",
+    previous_version_id: null,
+    created_by: { id: "u-1", full_name: "Asha Rao" },
+    submitted_by: { id: "u-9", full_name: "Ravi Iyer" },
+    submitted_at: "2026-12-05T00:00:00Z",
+    verified_by: null,
+    review_note: "",
+    withdrawn_by: null,
+    withdrawn_at: null,
+    review_problems: [],
+    created_at: "2026-12-05T00:00:00Z",
+    updated_at: "2026-12-05T00:00:00Z",
+    ...overrides,
+  };
+}
+
 function admin() {
   const me = makeMe();
   return { ...me, user: { ...me.user, is_platform_admin: true } };
@@ -74,6 +117,7 @@ describe("Standards & rules page", () => {
       "GET /api/v1/auth/me": () => json(makeMe()),
       "GET /api/v1/rules/packs": () => json([SUMMARY]),
       "GET /api/v1/rules/sources": () => json([{ ...SOURCE, status: "registered" }]),
+      "GET /api/v1/rules/jurisdictions": () => json([PROFILE_SUMMARY]),
     });
     renderApp("/rules");
     expect(await screen.findByRole("link", { name: "SYNTHETIC IN pack v1" })).toBeInTheDocument();
@@ -82,6 +126,10 @@ describe("Standards & rules page", () => {
     expect(screen.getByText(/Only Azra platform administrators/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New rule pack" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark verified" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "SYNTHETIC Delhi DISCOM profile v1" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New profile" })).not.toBeInTheDocument();
   });
 
   it("lets an administrator verify a source with a note", async () => {
@@ -90,6 +138,7 @@ describe("Standards & rules page", () => {
       "GET /api/v1/rules/packs": () => json([]),
       "GET /api/v1/rules/sources": () => json([{ ...SOURCE, status: "registered" }]),
       "POST /api/v1/admin/standards-sources/s-1/status": () => json(SOURCE),
+      "GET /api/v1/rules/jurisdictions": () => json([]),
     });
     renderApp("/rules");
     expect(await screen.findByText(/No rule packs yet/)).toBeInTheDocument();
@@ -267,5 +316,136 @@ describe("Project rule pack", () => {
     expect(await screen.findByText("Cannot be used")).toBeInTheDocument();
     expect(screen.getByText(/is retired; select another/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Use this rule pack" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Jurisdiction profile page", () => {
+  it("blocks review until the draft is complete and shows why", async () => {
+    mockApi({
+      "GET /api/v1/auth/me": () => json(admin()),
+      "GET /api/v1/rules/jurisdictions/j-1": () =>
+        json(
+          makeProfile({
+            status: "draft",
+            submitted_by: null,
+            review_problems: ["An India profile needs the DISCOM."],
+          }),
+        ),
+    });
+    renderApp("/rules/jurisdictions/j-1");
+    expect(await screen.findByText("Not ready for review:")).toBeInTheDocument();
+    expect(screen.getByText("An India profile needs the DISCOM.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit for review" })).toBeDisabled();
+  });
+
+  it("lets a second administrator verify with a note", async () => {
+    const calls = mockApi({
+      "GET /api/v1/auth/me": () => json(admin()),
+      "GET /api/v1/rules/jurisdictions/j-1": () => json(makeProfile({ status: "in_review" })),
+      "POST /api/v1/admin/jurisdiction-profiles/j-1/verify": () => json(makeProfile()),
+    });
+    renderApp("/rules/jurisdictions/j-1");
+    await userEvent.click(await screen.findByRole("button", { name: "Verify profile" }));
+    await userEvent.type(
+      screen.getByLabelText("What you checked against the evidence"),
+      "SYNTHETIC check",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Verify profile" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "POST")?.body).toEqual({ note: "SYNTHETIC check" });
+    });
+  });
+
+  it("does not let the submitter verify their own profile", async () => {
+    mockApi({
+      "GET /api/v1/auth/me": () => json(admin()),
+      "GET /api/v1/rules/jurisdictions/j-1": () =>
+        json(makeProfile({ status: "in_review", submitted_by: { id: "u-1", full_name: "Asha" } })),
+    });
+    renderApp("/rules/jurisdictions/j-1");
+    expect(await screen.findByText(/a different platform administrator/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Verify profile" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Project jurisdiction profile", () => {
+  const base = `/api/v1/organizations/${ORG_ID}/projects/${PID}`;
+
+  it("links only a verified, in-date profile after confirmation", async () => {
+    const linked = makeProject();
+    linked.jurisdiction = {
+      ...linked.jurisdiction,
+      verified_status: "verified",
+      label: "Jurisdiction profile verified",
+      profile: {
+        id: "j-1",
+        label: PROFILE_SUMMARY.label,
+        status: "verified",
+        review_due_at: "2027-06-01",
+        linked_by: { id: "u-1", full_name: "Asha Rao" },
+        linked_at: "2026-12-05T00:00:00Z",
+        problem: null,
+      },
+    };
+    const calls = mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET ${base}`]: () => json(makeProject()),
+      [`GET ${base}/activity`]: () => json([]),
+      "GET /api/v1/rules/packs": () => json([]),
+      "GET /api/v1/rules/jurisdictions": () =>
+        json([
+          PROFILE_SUMMARY,
+          { ...PROFILE_SUMMARY, id: "j-2", label: "SYNTHETIC overdue v1", current: false },
+          { ...PROFILE_SUMMARY, id: "j-3", label: "SYNTHETIC draft v1", status: "draft" },
+        ]),
+      [`PUT ${base}/jurisdiction-profile`]: () => json(linked),
+    });
+    renderApp(`/projects/${PID}`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Link a verified jurisdiction profile" }),
+    );
+    const select = await screen.findByLabelText("Verified jurisdiction profile");
+    expect(screen.queryByRole("option", { name: "SYNTHETIC overdue v1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "SYNTHETIC draft v1" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(select, "j-1");
+    const link = screen.getByRole("button", { name: "Link profile" });
+    expect(link).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: linked.jurisdiction.link_statement }),
+    );
+    await userEvent.click(link);
+    expect(await screen.findByText(/linked by Asha Rao/)).toBeInTheDocument();
+    expect(screen.getByText(/does not make the project compliant/)).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+      profile_id: "j-1",
+      confirm: true,
+    });
+  });
+
+  it("shows why a linked profile no longer counts", async () => {
+    const project = makeProject();
+    project.jurisdiction = {
+      ...project.jurisdiction,
+      verified_status: "expired",
+      profile: {
+        id: "j-1",
+        label: PROFILE_SUMMARY.label,
+        status: "withdrawn",
+        review_due_at: "2027-06-01",
+        linked_by: null,
+        linked_at: null,
+        problem: "The linked profile was withdrawn; link a current one.",
+      },
+    };
+    mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe("cad_designer", "CAD Designer")),
+      [`GET ${base}`]: () => json(project),
+      [`GET ${base}/activity`]: () => json([]),
+    });
+    renderApp(`/projects/${PID}`);
+    expect(await screen.findByText(/was withdrawn; link a current one/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Link a verified jurisdiction profile" }),
+    ).not.toBeInTheDocument();
   });
 });
