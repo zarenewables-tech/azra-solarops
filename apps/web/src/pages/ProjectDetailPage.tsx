@@ -18,6 +18,7 @@ import { useAuth } from "../auth/authState";
 import { Alert, Badge, Button, Card, SelectField, TextField } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
 import { IntakeChecklist, JurisdictionBanner, ProjectFiles, StatusBadge } from "./projectParts";
+import { ClientReviewCard } from "./ClientReviewCard";
 import { RulePackCard } from "./RulePackCard";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -281,6 +282,7 @@ export function ProjectDetailPage() {
               </ul>
             )}
           </Card>
+          <ClientReviewCard projectId={p.id} />
           {can("files.read") ? (
             <Card title="Files">
               <ProjectFiles

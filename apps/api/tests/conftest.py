@@ -244,11 +244,21 @@ class ApiHarness:
         return api, response.json()
 
     def invite_and_join(
-        self, owner: Api, org_id: str, email: str, role: str
+        self, owner: Api, org_id: str, email: str, role: str, client_id: str | None = None
     ) -> tuple[Api, dict[str, Any]]:
-        r = owner.post(
-            f"/api/v1/organizations/{org_id}/invitations", json={"email": email, "role": role}
-        )
+        """Client roles need a client company: one is created when none is given."""
+        if role.startswith("client_") and client_id is None:
+            # SYNTHETIC TEST FIXTURE — not design data
+            made = owner.post(
+                f"/api/v1/organizations/{org_id}/clients",
+                json={"company_name": f"Synthetic client for {email}"},
+            )
+            assert made.status_code == 201, made.text
+            client_id = made.json()["id"]
+        body: dict[str, Any] = {"email": email, "role": role}
+        if client_id is not None:
+            body["client_id"] = client_id
+        r = owner.post(f"/api/v1/organizations/{org_id}/invitations", json=body)
         assert r.status_code == 201, r.text
         member = self.new_client()
         r = member.post(

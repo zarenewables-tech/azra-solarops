@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SyntheticEvent } from "react";
 
-import { identityApi, type Member, type Role } from "../api/identity";
+import { identityApi, isClientRole, type Member, type Role } from "../api/identity";
+import { clientsApi } from "../api/projects";
 import { useAuth } from "../auth/authState";
 import { Alert, Button, Card, SelectField, TextField } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
@@ -12,12 +13,14 @@ function MemberRow({
   roleOptions,
   canManage,
   isSelf,
+  clientName,
 }: {
   member: Member;
   orgId: string;
   roleOptions: { value: string; label: string }[];
   canManage: boolean;
   isSelf: boolean;
+  clientName: string | null;
 }) {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ["members", orgId] });
@@ -41,6 +44,7 @@ function MemberRow({
           {isSelf ? " (you)" : ""}
         </div>
         <div className="text-slate-500">{member.email}</div>
+        {clientName ? <div className="text-slate-500">Client user · {clientName}</div> : null}
         {error ? (
           <div className="mt-1 text-red-700" role="alert">
             {errorText(error)}
@@ -96,15 +100,19 @@ function MemberRow({
 function InviteForm({
   orgId,
   roleOptions,
+  clients,
 }: {
   orgId: string;
   roleOptions: { value: string; label: string }[];
+  clients: { value: string; label: string }[];
 }) {
   const qc = useQueryClient();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("design_engineer");
+  const [clientId, setClientId] = useState("");
+  const clientRole = isClientRole(role);
   const invite = useMutation({
-    mutationFn: () => identityApi.invite(orgId, email, role),
+    mutationFn: () => identityApi.invite(orgId, email, role, clientRole ? clientId : null),
     onSuccess: () => {
       setEmail("");
       void qc.invalidateQueries({ queryKey: ["invitations", orgId] });
@@ -142,10 +150,32 @@ function InviteForm({
             setRole(v as Role);
           }}
         />
-        <Button type="submit" busy={invite.isPending}>
+        <Button type="submit" busy={invite.isPending} disabled={clientRole && !clientId}>
           {invite.isPending ? "Sending…" : "Send invitation"}
         </Button>
       </div>
+      {clientRole ? (
+        clients.length === 0 ? (
+          <Alert tone="warning">
+            Add the client company on the Clients page first. A client user can only see that
+            client&apos;s projects in the client portal.
+          </Alert>
+        ) : (
+          <SelectField
+            label="Client company"
+            value={clientId}
+            options={[{ value: "", label: "Choose the client…" }, ...clients]}
+            onChange={setClientId}
+            className="sm:w-96"
+          />
+        )
+      ) : null}
+      {clientRole ? (
+        <p className="text-xs text-slate-500">
+          Client users see only their own company&apos;s projects, and only documents you share with
+          them for review.
+        </p>
+      ) : null}
     </form>
   );
 }
@@ -207,6 +237,17 @@ export function TeamPage() {
   const roleOptions = (roles.data ?? [])
     .filter((r) => isOwner || r.role !== "org_owner")
     .map((r) => ({ value: r.role, label: r.label }));
+  const clients = useQuery({
+    queryKey: ["clients", orgId, "team"],
+    queryFn: () => clientsApi.list(orgId),
+    enabled: Boolean(orgId) && can("clients.read"),
+  });
+  const clientOptions = (clients.data ?? []).map((c) => ({ value: c.id, label: c.company_name }));
+  const clientName = (id: string | null | undefined) =>
+    id ? (clients.data?.find((c) => c.id === id)?.company_name ?? "Client company") : null;
+  // A client user stays a client user, and an internal user stays internal (the API enforces it).
+  const optionsFor = (m: Member) =>
+    roleOptions.filter((o) => isClientRole(o.value) === isClientRole(m.role));
 
   return (
     <>
@@ -243,8 +284,9 @@ export function TeamPage() {
                     roleOptions={
                       m.role === "org_owner" && !isOwner
                         ? [{ value: m.role, label: m.role_label }]
-                        : roleOptions
+                        : optionsFor(m)
                     }
+                    clientName={clientName(m.client_id)}
                     canManage={canManage && (isOwner || m.role !== "org_owner")}
                     isSelf={m.user_id === me?.user.id}
                   />
@@ -257,7 +299,7 @@ export function TeamPage() {
       {canManage ? (
         <>
           <Card title="Invite someone">
-            <InviteForm orgId={orgId} roleOptions={roleOptions} />
+            <InviteForm orgId={orgId} roleOptions={roleOptions} clients={clientOptions} />
           </Card>
           <Card title="Pending invitations">
             <PendingInvitations orgId={orgId} />

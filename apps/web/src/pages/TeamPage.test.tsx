@@ -33,6 +33,7 @@ const roles = [
   { role: "org_admin", label: "Organisation Admin", permissions: [] },
   { role: "design_engineer", label: "Design Engineer", permissions: [] },
   { role: "qa_checker", label: "QA / Checker Engineer", permissions: [] },
+  { role: "client_admin", label: "Client Admin", permissions: [] },
 ];
 
 beforeEach(() => {
@@ -105,5 +106,63 @@ describe("Team page", () => {
     renderApp("/team");
 
     expect(await screen.findByText("Your role does not allow this action.")).toBeInTheDocument();
+  });
+
+  it("links a client user invitation to a client company", async () => {
+    const calls = mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET ${base}/members`]: () => json(members),
+      [`GET ${base}/roles`]: () => json(roles),
+      [`GET ${base}/invitations`]: () => json([]),
+      // SYNTHETIC TEST FIXTURE
+      [`GET ${base}/clients`]: () =>
+        json([
+          {
+            id: "c-1",
+            company_name: "Synthetic Client A",
+            country: "IN",
+            status: "active",
+            primary_contact: null,
+            project_count: 1,
+            created_at: "2026-12-04T00:00:00Z",
+          },
+        ]),
+      [`POST ${base}/invitations`]: () =>
+        json(
+          {
+            id: "i-2",
+            email: "client@example.com",
+            role: "client_admin",
+            role_label: "Client Admin",
+            client_id: "c-1",
+            expires_at: "2026-12-11T00:00:00Z",
+            created_at: "2026-12-04T00:00:00Z",
+            email_sent: true,
+          },
+          201,
+        ),
+    });
+    renderApp("/team");
+
+    // An internal member can only be given internal roles.
+    const row = (await screen.findByText("Ravi K")).closest("tr");
+    if (!row) throw new Error("row not found");
+    const options = within(within(row).getByLabelText("Role for Ravi K"))
+      .getAllByRole("option")
+      .map((o) => (o as HTMLOptionElement).value);
+    expect(options).not.toContain("client_admin");
+
+    await userEvent.type(screen.getByLabelText("Email address"), "client@example.com");
+    await userEvent.selectOptions(screen.getByLabelText("Role"), "client_admin");
+    const send = screen.getByRole("button", { name: "Send invitation" });
+    expect(send).toBeDisabled();
+    await userEvent.selectOptions(await screen.findByLabelText("Client company"), "c-1");
+    await userEvent.click(send);
+    expect(await screen.findByText("Invitation sent to client@example.com.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      email: "client@example.com",
+      role: "client_admin",
+      client_id: "c-1",
+    });
   });
 });

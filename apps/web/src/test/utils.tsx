@@ -64,6 +64,8 @@ const PROJECT_ADMIN: Permission[] = [
   "qa.templates_manage",
   "review.submit",
   "findings.resolve",
+  "client_review.share",
+  "client_review.respond",
 ];
 
 const PERMS: Record<string, Permission[]> = {
@@ -141,7 +143,8 @@ const PERMS: Record<string, Permission[]> = {
     "qa.read",
     "qa.check",
   ],
-  client_viewer: ["org.read"],
+  client_viewer: ["org.read", "portal.read"],
+  client_admin: ["org.read", "portal.comment", "portal.decide", "portal.read"],
 };
 
 export const ORG_ID = "11111111-1111-4111-8111-111111111111";

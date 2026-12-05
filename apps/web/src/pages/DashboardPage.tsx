@@ -1,3 +1,5 @@
+import { Navigate } from "react-router";
+
 import { useAuth } from "../auth/authState";
 import { SystemStatus } from "../components/SystemStatus";
 import { Card } from "../components/ui";
@@ -27,8 +29,10 @@ export function EngineeringNotice() {
 }
 
 export function DashboardPage() {
-  const { me, membership } = useAuth();
+  const { me, membership, can } = useAuth();
   if (!me || !membership) return null;
+  // Client users work only in the client portal.
+  if (can("portal.read")) return <Navigate to="/portal" replace />;
   const org = membership.organization;
   return (
     <>

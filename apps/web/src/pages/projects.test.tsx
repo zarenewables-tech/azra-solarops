@@ -104,6 +104,15 @@ describe("Project page", () => {
         },
       ]),
     [`GET ${base}/projects/${PID}/files`]: () => json([]),
+    [`GET ${base}/projects/${PID}/client-reviews`]: () =>
+      json({
+        client: null,
+        client_user_count: 0,
+        share_blockers: ["Link the project to a client before sharing documents."],
+        shareable_revisions: [],
+        reviews: [],
+        notice: "Shared for client review.",
+      }),
   });
 
   it("always shows the unverified-jurisdiction label and never a compliant badge", async () => {

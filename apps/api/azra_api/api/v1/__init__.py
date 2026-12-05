@@ -10,6 +10,7 @@ from azra_api.design import router as design
 from azra_api.documents import router as documents
 from azra_api.equipment import router as equipment
 from azra_api.files import router as files
+from azra_api.portal import router as portal
 from azra_api.projects import router as projects
 from azra_api.reviews import router as reviews
 from azra_api.rules import router as rules
@@ -30,5 +31,7 @@ router.include_router(calculations.router)
 router.include_router(documents.router)
 router.include_router(reviews.templates_router)
 router.include_router(reviews.router)
+router.include_router(portal.router)
+router.include_router(portal.portal_router)
 router.include_router(rules.rules_router)
 router.include_router(rules.admin_router)

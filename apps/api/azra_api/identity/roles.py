@@ -56,6 +56,11 @@ class Permission(StrEnum):
     QA_CHECK = "qa.check"
     FINDINGS_RESOLVE = "findings.resolve"
     REVIEW_APPROVE = "review.approve"
+    CLIENT_REVIEW_SHARE = "client_review.share"
+    CLIENT_REVIEW_RESPOND = "client_review.respond"
+    PORTAL_READ = "portal.read"
+    PORTAL_COMMENT = "portal.comment"
+    PORTAL_DECIDE = "portal.decide"
 
 
 ROLE_LABELS: dict[Role, str] = {
@@ -85,6 +90,10 @@ INTERNAL_ROLES: frozenset[Role] = frozenset(
     }
 )
 
+# Client users belong to exactly one client company of the organisation
+# (organization_memberships.client_id) and only ever reach the client portal.
+CLIENT_ROLES: frozenset[Role] = frozenset({Role.CLIENT_ADMIN, Role.CLIENT_VIEWER})
+
 _ALL = frozenset(Role)
 _ADMINS = frozenset({Role.ORG_OWNER, Role.ORG_ADMIN})
 
@@ -95,8 +104,8 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
     Permission.MEMBERS_MANAGE: _ADMINS,
     Permission.AUDIT_READ: _ADMINS,
     Permission.BILLING_MANAGE: frozenset({Role.ORG_OWNER}),
-    # Client portal access to their own projects arrives with the customer portal (Sprint 8);
-    # until then client and external roles see no projects or files.
+    # Client roles never use the internal project APIs: they reach only the client portal,
+    # which shows their own client's projects and packages shared with them (ADR 0013).
     Permission.CLIENTS_READ: INTERNAL_ROLES,
     Permission.CLIENTS_MANAGE: _ADMINS | {Role.SALES_ESTIMATOR, Role.PROJECT_MANAGER},
     Permission.PROJECTS_READ: INTERNAL_ROLES,
@@ -163,6 +172,17 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
     | {Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER, Role.CAD_DESIGNER},
     # Final internal technical sign-off: approving engineers only, never by management role.
     Permission.REVIEW_APPROVE: frozenset({Role.APPROVING_ENGINEER}),
+    # Sharing an internally approved package with the client for their review (blueprint 7
+    # step 12). It never issues documents or claims any authority approval.
+    Permission.CLIENT_REVIEW_SHARE: _ADMINS | {Role.PROJECT_MANAGER},
+    # Replying to and resolving client comments.
+    Permission.CLIENT_REVIEW_RESPOND: _ADMINS
+    | {Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER, Role.CAD_DESIGNER},
+    Permission.PORTAL_READ: CLIENT_ROLES,
+    Permission.PORTAL_COMMENT: frozenset({Role.CLIENT_ADMIN}),
+    # A client decision records the client's acceptance or change request; it is not a permit,
+    # utility, DISCOM or authority approval.
+    Permission.PORTAL_DECIDE: frozenset({Role.CLIENT_ADMIN}),
 }
 
 

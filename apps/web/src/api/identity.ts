@@ -45,7 +45,16 @@ export type Permission =
   | "review.submit"
   | "qa.check"
   | "findings.resolve"
-  | "review.approve";
+  | "review.approve"
+  | "client_review.share"
+  | "client_review.respond"
+  | "portal.read"
+  | "portal.comment"
+  | "portal.decide";
+
+/** Client users belong to one client company and use only the client portal. */
+export const CLIENT_ROLES: readonly Role[] = ["client_admin", "client_viewer"];
+export const isClientRole = (role: Role) => CLIENT_ROLES.includes(role);
 
 export interface Organization {
   id: string;
@@ -63,6 +72,7 @@ export interface MembershipSummary {
   organization: Organization;
   role: Role;
   role_label: string;
+  client_id?: string | null;
   permissions: Permission[];
 }
 
@@ -85,6 +95,7 @@ export interface Member {
   full_name: string;
   role: Role;
   role_label: string;
+  client_id?: string | null;
   status: "active" | "suspended";
   joined_at: string | null;
 }
@@ -94,6 +105,7 @@ export interface Invitation {
   email: string;
   role: Role;
   role_label: string;
+  client_id?: string | null;
   expires_at: string;
   created_at: string;
   email_sent: boolean | null;
@@ -184,8 +196,12 @@ export const identityApi = {
     apiDelete(`${org(orgId)}/members/${membershipId}`),
   invitations: async (orgId: string) =>
     (await apiGet<Invitation[]>(`${org(orgId)}/invitations`)).data,
-  invite: (orgId: string, email: string, role: Role) =>
-    apiPost<Invitation>(`${org(orgId)}/invitations`, { email, role }),
+  invite: (orgId: string, email: string, role: Role, clientId?: string | null) =>
+    apiPost<Invitation>(`${org(orgId)}/invitations`, {
+      email,
+      role,
+      ...(clientId ? { client_id: clientId } : {}),
+    }),
   revokeInvitation: (orgId: string, invitationId: string) =>
     apiDelete(`${org(orgId)}/invitations/${invitationId}`),
   auditLogs: async (orgId: string, before?: string) =>

@@ -194,6 +194,7 @@ def list_members(ctx: CanReadMembers, db: DbSession) -> list[MemberOut]:
             full_name=u.full_name,
             role=m.role,
             role_label=role_label(m.role),
+            client_id=m.client_id,
             status=m.status,
             joined_at=m.accepted_at,
         )
@@ -228,6 +229,7 @@ def update_member(
         full_name=u.full_name,
         role=m.role,
         role_label=role_label(m.role),
+        client_id=m.client_id,
         status=m.status,
         joined_at=m.accepted_at,
     )
@@ -255,6 +257,7 @@ def _invitation_out(inv: Invitation, email_sent: bool | None = None) -> Invitati
         email=inv.email_normalized,
         role=inv.role,
         role_label=role_label(inv.role),
+        client_id=inv.client_id,
         expires_at=inv.expires_at,
         created_at=inv.created_at,
         email_sent=email_sent,
@@ -295,6 +298,7 @@ def create_invitation(
         email=str(body.email),
         role=body.role,
         ip=client_ip(request),
+        client_id=body.client_id,
     )
     return _invitation_out(invitation, email_sent=sent)
 

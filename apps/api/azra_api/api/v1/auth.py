@@ -49,6 +49,7 @@ def build_me(db: Session, user: User) -> MeResponse:
             organization=OrganizationOut.model_validate(m.organization),
             role=m.role,
             role_label=role_label(m.role),
+            client_id=m.client_id,
             permissions=permissions_for(m.role),
         )
         for m in memberships

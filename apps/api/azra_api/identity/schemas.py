@@ -79,6 +79,7 @@ class MembershipSummary(BaseModel):
     organization: OrganizationOut
     role: Role
     role_label: str
+    client_id: uuid.UUID | None = None
     permissions: list[Permission]
 
 
@@ -107,6 +108,7 @@ class MemberOut(BaseModel):
     full_name: str
     role: Role
     role_label: str
+    client_id: uuid.UUID | None = None
     status: MembershipStatus
     joined_at: datetime | None
 
@@ -119,6 +121,8 @@ class MemberUpdate(BaseModel):
 class InvitationCreate(BaseModel):
     email: EmailStr
     role: Role
+    # Required for Client Admin / Client Viewer, refused for internal roles.
+    client_id: uuid.UUID | None = None
 
 
 class InvitationOut(BaseModel):
@@ -126,6 +130,7 @@ class InvitationOut(BaseModel):
     email: str
     role: Role
     role_label: str
+    client_id: uuid.UUID | None = None
     expires_at: datetime
     created_at: datetime
     email_sent: bool | None = None
