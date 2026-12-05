@@ -37,7 +37,9 @@ export type Permission =
   | "design.read"
   | "design.edit"
   | "calculations.read"
-  | "calculations.run";
+  | "calculations.run"
+  | "documents.read"
+  | "documents.generate";
 
 export interface Organization {
   id: string;

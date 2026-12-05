@@ -94,10 +94,12 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 ## Sprint 7 — Drawings and document pack
 
-- [ ] Choose background-job library (RQ vs Celery) and PDF route
-- [ ] Template engine and title block (no fabricated seals/signatures)
-- [ ] SLD data model and generator; equipment, string, cable schedules; BOQ
-- [ ] Calculation report PDF; package index and revision stamp; DXF proof of concept
+- [x] Background jobs (RQ, `background_jobs` table) and PDF route (ReportLab) (ADR 0009)
+- [x] Template engine and title block (checked/approved left blank; no seals or signatures)
+- [x] Equipment, string and cable schedules (PDF + CSV)
+- [x] Calculation report PDF; package index with revision stamp and every open gap
+- [ ] SLD data model, preview and PDF sheet (part 2)
+- [ ] BOQ from structured data; DXF proof of concept (part 2)
 
 **Done when:** a reviewer can generate a consistent draft package from a reference project.
 

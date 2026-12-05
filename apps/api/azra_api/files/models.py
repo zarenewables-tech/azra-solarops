@@ -29,6 +29,8 @@ class FileCategory(StrEnum):
     NOTES = "notes"
     CERTIFICATE_EVIDENCE = "certificate_evidence"
     CABLE_TABLE_SOURCE = "cable_table_source"
+    # Written only by the document engine; never accepted as an upload category.
+    GENERATED_DOCUMENT = "generated_document"
     OTHER = "other"
 
 

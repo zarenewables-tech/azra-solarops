@@ -16,6 +16,8 @@ dependencies = [
   "redis>=5.0",
   "argon2-cffi>=25.1.0",
   "python-multipart>=0.0.34",
+  "reportlab>=5.1",
+  "rq>=3.0",
 ]
 
 [dependency-groups]
@@ -25,6 +27,7 @@ dev = [
   "httpx2",
   "ruff>=0.6",
   "mypy>=1.11",
+  "types-reportlab>=5.1.0.20261204",
 ]
 
 [build-system]

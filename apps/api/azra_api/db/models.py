@@ -5,6 +5,7 @@ from azra_api.cables import models as cable_models
 from azra_api.calculations import models as calculation_models
 from azra_api.clients import models as client_models
 from azra_api.design import models as design_models
+from azra_api.documents import models as document_models
 from azra_api.equipment import models as equipment_models
 from azra_api.files import models as file_models
 from azra_api.identity import models as identity_models
@@ -17,6 +18,7 @@ __all__ = [
     "calculation_models",
     "client_models",
     "design_models",
+    "document_models",
     "equipment_models",
     "file_models",
     "identity_models",

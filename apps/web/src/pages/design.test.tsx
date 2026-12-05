@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import type { DocumentPackage, PackageSummary } from "../api/documents";
 import type { Revision, RevisionSummary, RunDetail } from "../api/equipment";
 import { makeProject, PID, UNVERIFIED } from "../test/projectFixture";
 import { ORG_ID, json, makeMe, mockApi, renderApp } from "../test/utils";
@@ -95,6 +96,7 @@ describe("Design page", () => {
       },
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
       [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
     });
     renderApp(`/projects/${PID}/design`);
@@ -119,6 +121,7 @@ describe("Design page", () => {
       [`GET ${revs}`]: () => json([summaryOf(r0)]),
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
       [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
     });
     renderApp(`/projects/${PID}/design`);
@@ -136,6 +139,7 @@ describe("Design page", () => {
       [`GET ${revs}`]: () => json([summaryOf(r0)]),
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
     });
     renderApp(`/projects/${PID}/design`);
     expect(await screen.findByText(/This revision is locked/)).toBeInTheDocument();
@@ -153,6 +157,7 @@ describe("Design page", () => {
       [`GET ${revs}`]: () => json([summaryOf(r0)]),
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
     });
     renderApp(`/projects/${PID}/design`);
     expect(await screen.findByText(/You can view but not edit/)).toBeInTheDocument();
@@ -257,6 +262,7 @@ describe("Calculations on the design page", () => {
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
       [`GET ${revs}/r-0/calculations`]: () => json(runs),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
       [`POST ${revs}/r-0/calculations/pv-strings`]: () => {
         runs = [run];
         return json(run, 201);
@@ -301,6 +307,7 @@ describe("Calculations on the design page", () => {
       [`GET ${revs}`]: () => json([summaryOf(r0)]),
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET ${revs}/r-0/calculations`]: () => json([run]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
       [`GET ${revs}/r-0/calculations/run-1`]: () => json(run),
     });
     renderApp(`/projects/${PID}/design`);
@@ -330,6 +337,7 @@ describe("Calculations on the design page", () => {
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
       [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
       [`POST ${revs}/r-0/strings`]: () => json(r0, 201),
     });
     renderApp(`/projects/${PID}/design`);
@@ -345,5 +353,142 @@ describe("Calculations on the design page", () => {
       modules_per_string: 12,
       parallel_string_count: 1,
     });
+  });
+});
+
+describe("Draft document package", () => {
+  // SYNTHETIC TEST FIXTURE — not design data.
+  const summary: PackageSummary = {
+    id: "pkg-1",
+    package_number: 1,
+    revision_code: "R0",
+    status: "ready",
+    document_count: 2,
+    notices: [
+      UNVERIFIED,
+      "No rule pack is selected: checks that need jurisdiction values are NOT CHECKED.",
+    ],
+    generated_by: { id: "u-1", full_name: "Asha Rao" },
+    created_at: "2026-12-05T00:00:00Z",
+    generated_at: "2026-12-05T00:00:05Z",
+    failure_message: null,
+    job: null,
+  };
+  const pkg: DocumentPackage = {
+    ...summary,
+    input_sha256: "b".repeat(64),
+    document_engine_version: "1.0.0",
+    template_version: "1.0.0",
+    git_commit: "abc",
+    documents: [
+      {
+        id: "d-1",
+        document_type: "package_index",
+        title: "Document package index",
+        document_number: "PRJ-0001-IDX",
+        revision_code: "R0",
+        issue_status: "draft",
+        template_version: "1.0.0",
+        file_id: "f-1",
+        csv_file_id: null,
+        sha256: "c".repeat(64),
+        approved_by: null,
+        approved_at: null,
+      },
+      {
+        id: "d-2",
+        document_type: "string_schedule",
+        title: "String schedule",
+        document_number: "PRJ-0001-STS",
+        revision_code: "R0",
+        issue_status: "draft",
+        template_version: "1.0.0",
+        file_id: "f-2",
+        csv_file_id: "f-3",
+        sha256: "d".repeat(64),
+        approved_by: null,
+        approved_at: null,
+      },
+    ],
+  };
+
+  function routes(list: () => PackageSummary[], extra: Record<string, () => Response> = {}) {
+    const r0 = makeRevision();
+    return {
+      "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET ${proj}`]: () => json(makeProject()),
+      [`GET ${revs}`]: () => json([summaryOf(r0)]),
+      [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json(list()),
+      [`GET ${revs}/r-0/document-packages/pkg-1`]: () => json(pkg),
+      [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
+      ...extra,
+    };
+  }
+
+  it("generates a draft package and lists its documents with every notice", async () => {
+    let list: PackageSummary[] = [];
+    const calls = mockApi(
+      routes(() => list, {
+        [`POST ${revs}/r-0/document-packages`]: () => {
+          list = [summary];
+          return json(pkg, 202);
+        },
+      }),
+    );
+    renderApp(`/projects/${PID}/design`);
+    expect(
+      await screen.findByText("No packages have been generated for this revision."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Generate draft package" }));
+    expect(await screen.findByText("PRJ-0001-STS")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/document-packages"))).toBe(
+      true,
+    );
+    const card = screen.getByRole("heading", { name: "Draft document package" }).closest("section");
+    if (!card) throw new Error("no card");
+    const scope = within(card);
+    expect(scope.getByText("Before relying on this package")).toBeInTheDocument();
+    expect(scope.getByText(UNVERIFIED)).toBeInTheDocument();
+    expect(scope.getAllByText("Draft · not approved")).toHaveLength(2);
+    expect(scope.getByText("CSV").closest("a")).toHaveAttribute(
+      "href",
+      `${proj}/files/f-3/download`,
+    );
+    expect(scope.getByText(/they are not DWG files/)).toBeInTheDocument();
+  });
+
+  it("explains a failed package", async () => {
+    const failed: PackageSummary = {
+      ...summary,
+      status: "failed",
+      notices: [],
+      failure_message: "The document worker could not be reached. Try again in a few minutes.",
+    };
+    mockApi(
+      routes(() => [failed], {
+        [`GET ${revs}/r-0/document-packages/pkg-1`]: () =>
+          json({ ...pkg, ...failed, documents: [] }),
+      }),
+    );
+    renderApp(`/projects/${PID}/design`);
+    expect(await screen.findByText(/could not be reached/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing was issued/)).toBeInTheDocument();
+  });
+
+  it("hides the generate button without permission", async () => {
+    const me = makeMe("cad_designer", "CAD Designer");
+    const membership = me.memberships[0];
+    if (!membership) throw new Error("no membership");
+    membership.permissions = membership.permissions.filter((p) => p !== "documents.generate");
+    mockApi({ ...routes(() => []), "GET /api/v1/auth/me": () => json(me) });
+    renderApp(`/projects/${PID}/design`);
+    expect(
+      await screen.findByText("No packages have been generated for this revision."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Generate draft package" }),
+    ).not.toBeInTheDocument();
   });
 });
