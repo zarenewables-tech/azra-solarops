@@ -40,6 +40,7 @@ class Permission(StrEnum):
     FILES_READ = "files.read"
     FILES_UPLOAD = "files.upload"
     JURISDICTION_ACKNOWLEDGE = "jurisdiction.acknowledge"
+    RULE_PACK_SELECT = "rule_pack.select"
     EQUIPMENT_READ = "equipment.read"
     EQUIPMENT_MANAGE = "equipment.manage"
     EQUIPMENT_VERIFY = "equipment.verify"
@@ -106,6 +107,15 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
     # Acknowledging that no verified jurisdiction profile exists is an engineering-review act
     # (blueprint 9.1 step 2), so it is limited to engineering and management roles.
     Permission.JURISDICTION_ACKNOWLEDGE: _ADMINS
+    | {
+        Role.PROJECT_MANAGER,
+        Role.DESIGN_ENGINEER,
+        Role.QA_CHECKER,
+        Role.APPROVING_ENGINEER,
+    },
+    # Selecting a rule pack confirms it applies to the project (blueprint 3): the same
+    # engineering-review roles as the jurisdiction acknowledgement.
+    Permission.RULE_PACK_SELECT: _ADMINS
     | {
         Role.PROJECT_MANAGER,
         Role.DESIGN_ENGINEER,

@@ -58,6 +58,7 @@ ignore = []
 "services/calculation_engine/**" = ["RUF001", "RUF002", "RUF003"]
 "tests/unit/test_pv_strings.py" = ["RUF001", "RUF002", "RUF003"]
 "tests/unit/test_cables.py" = ["RUF001", "RUF002", "RUF003"]
+"tests/unit/test_rule_packs_in_engine.py" = ["RUF001", "RUF002", "RUF003"]
 
 [tool.mypy]
 python_version = "3.12"

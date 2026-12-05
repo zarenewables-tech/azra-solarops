@@ -10,6 +10,7 @@ from azra_api.design import router as design
 from azra_api.equipment import router as equipment
 from azra_api.files import router as files
 from azra_api.projects import router as projects
+from azra_api.rules import router as rules
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(health.router)
@@ -24,3 +25,5 @@ router.include_router(cables.tables_router)
 router.include_router(design.router)
 router.include_router(cables.runs_router)
 router.include_router(calculations.router)
+router.include_router(rules.rules_router)
+router.include_router(rules.admin_router)

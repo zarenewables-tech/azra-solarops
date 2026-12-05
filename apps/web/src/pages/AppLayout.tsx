@@ -97,6 +97,9 @@ export function AppLayout() {
                 Cable tables
               </NavLink>
             ) : null}
+            <NavLink to="/rules" className={navClass}>
+              Standards &amp; rules
+            </NavLink>
             {can("members.read") ? (
               <NavLink to="/team" className={navClass}>
                 Team

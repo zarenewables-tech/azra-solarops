@@ -213,7 +213,7 @@ def test_cable_run_calculation_is_stored_and_reproducible(harness: ApiHarness) -
 
     rep = api.post(f"{s['rbase']}/calculations/{data['id']}/reproduce")
     assert rep.json()["reproduced"] is True
-    assert rep.json()["calculation_version_now"] == "1.0.0"
+    assert rep.json()["calculation_version_now"] == "1.1.0"
 
     # The PV string run list and the cable run list are tracked separately for staleness.
     api.put(

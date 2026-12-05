@@ -105,3 +105,14 @@ def require_permission(permission: Permission) -> Callable[..., OrgContext]:
         return context
 
     return dependency
+
+
+def require_platform_admin(current: AuthenticatedUser) -> CurrentUser:
+    """Platform Super Admin only (blueprint 6: rule-pack administration). The flag is set
+    outside the organisation APIs (`azra_api.cli grant-platform-admin`)."""
+    if not current.user.is_platform_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Platform administrators only.")
+    return current
+
+
+PlatformAdmin = Annotated[CurrentUser, Depends(require_platform_admin)]

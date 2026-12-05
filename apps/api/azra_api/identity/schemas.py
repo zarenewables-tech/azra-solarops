@@ -58,6 +58,7 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     mfa_enabled: bool
+    is_platform_admin: bool
 
 
 class OrganizationOut(BaseModel):

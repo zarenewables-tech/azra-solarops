@@ -46,6 +46,7 @@ const PROJECT_ADMIN: Permission[] = [
   "files.read",
   "files.upload",
   "jurisdiction.acknowledge",
+  "rule_pack.select",
   "projects.create",
   "projects.read",
   "projects.status",
@@ -86,6 +87,7 @@ const PERMS: Record<string, Permission[]> = {
     "files.read",
     "files.upload",
     "jurisdiction.acknowledge",
+    "rule_pack.select",
     "equipment.read",
     "equipment.manage",
     "equipment.verify",
@@ -129,7 +131,13 @@ export function makeMe(role: Role = "org_owner", label = "Organisation Owner"): 
     permissions: PERMS[role] ?? ["org.read"],
   };
   return {
-    user: { id: "u-1", email: "asha@example.com", full_name: "Asha Rao", mfa_enabled: false },
+    user: {
+      id: "u-1",
+      email: "asha@example.com",
+      full_name: "Asha Rao",
+      mfa_enabled: false,
+      is_platform_admin: false,
+    },
     memberships: [membership],
   };
 }

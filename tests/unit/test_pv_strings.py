@@ -213,8 +213,9 @@ def test_input_validation() -> None:
         PvStringInput.model_validate(
             {**make_input().model_dump(mode="json"), "modules": [{**MODULE, "ref": "other"}]}
         )
-    with pytest.raises(ValidationError, match="rule packs"):
+    with pytest.raises(ValidationError, match="rule_pack_id"):
         make_input(rule_pack_id="anything")
+    assert make_input(rule_pack_id=None).rule_pack is None  # version 1.0.0 snapshots
     with pytest.raises(ValidationError):
         make_input(module={**MODULE, "unexpected_field": 1})
 

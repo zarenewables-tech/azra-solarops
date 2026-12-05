@@ -246,6 +246,36 @@ class AcknowledgeRequest(BaseModel):
     confirm: Literal[True]
 
 
+class RulePackSelect(BaseModel):
+    """Select (or clear, with ``null``) the project's rule pack. Selecting is a reviewer's
+    confirmation that the pack applies to this project (blueprint 3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rule_pack_id: uuid.UUID | None
+    confirm: Literal[True]
+
+
+class ProjectRulePack(BaseModel):
+    id: uuid.UUID
+    pack_key: str
+    name: str
+    version: str
+    label: str
+    country_code: str
+    jurisdiction_level: str
+    jurisdiction_key: str
+    effective_from: date | None
+    effective_to: date | None
+    status: str
+    content_sha256: str | None
+    selected_by: PersonRef | None
+    selected_at: datetime | None
+    reference_date: date
+    usable: bool
+    problem: str | None
+
+
 # ---- Deliverables (wizard step 5) ----------------------------------------------------------
 
 
@@ -355,6 +385,8 @@ class ProjectOut(BaseModel):
 
     authority: AuthorityOut
     jurisdiction: JurisdictionState
+    rule_pack: ProjectRulePack | None
+    rule_pack_statement: str
     deliverables: list[DeliverableOut]
     intake: IntakeReport
     created_by: PersonRef | None

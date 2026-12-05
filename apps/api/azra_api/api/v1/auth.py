@@ -60,6 +60,7 @@ def build_me(db: Session, user: User) -> MeResponse:
             email=user.email_normalized,
             full_name=user.full_name,
             mfa_enabled=user.mfa_enabled,
+            is_platform_admin=user.is_platform_admin,
         ),
         memberships=summaries,
     )

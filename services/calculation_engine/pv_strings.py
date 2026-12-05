@@ -15,8 +15,12 @@ temperature that defines STC. Coefficients are entered as datasheets print them 
 converted to fraction per °C explicitly.
 
 What this version deliberately does **not** decide (status NOT CHECKED, with the numbers shown):
-- MPPT current, short-circuit current and string fuse checks: they need a design factor from an
-  active country/jurisdiction rule pack (blueprint 11), and no rule pack exists yet.
+- MPPT current and short-circuit current checks without a design factor from the project's
+  published rule pack (blueprint 11). With one, ``Σ I × factor`` is compared with the inverter
+  limit and the rule id and source are recorded on the check. Currents are STC values; no
+  temperature correction is applied.
+- String fuse condition: it also needs the inverter reverse-current contribution, which is not
+  captured yet.
 - Start-up voltage: the comparison condition is manufacturer-specific; the engineer confirms it.
 - DC/AC ratio limit: no limit is defined without a rule pack or manufacturer guidance.
 
@@ -34,10 +38,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from calculation_engine.numbers import CONTEXT, ceil_int, floor_int, plain
 from calculation_engine.results import CalculationOutput, Check, CheckStatus, Value
+from calculation_engine.rules import (
+    RuleInput,
+    RuleKey,
+    RulePackInput,
+    design_current,
+    find_factor,
+)
 from calculation_engine.units import percent_per_c_to_fraction
 
 MODULE_KEY = "pv_strings"
-CALCULATION_VERSION = "1.0.0"
+CALCULATION_VERSION = "1.1.0"
 STC_CELL_TEMP_C = Decimal(25)  # definition of Standard Test Conditions (blueprint 11)
 
 OptDec = Decimal | None
@@ -101,7 +112,10 @@ class PvStringInput(_In):
     modules: list[ModuleInput]
     inverters: list[InverterInput]
     strings: list[StringGroup]
-    rule_pack_id: str | None = None
+    rule_pack: RulePackInput | None = None
+    # Calculation version 1.0.0 snapshots carry ``rule_pack_id: null``; it is still accepted
+    # (only as null) so those snapshots can be re-read.
+    rule_pack_id: None = None
 
     @model_validator(mode="after")
     def _references(self) -> Self:
@@ -117,9 +131,6 @@ class PvStringInput(_In):
             if s.inverter_ref not in inverters:
                 msg = f"String {s.ref} refers to an unknown inverter {s.inverter_ref}."
                 raise ValueError(msg)
-        if self.rule_pack_id is not None:
-            msg = f"Calculation version {CALCULATION_VERSION} supports no rule packs yet."
-            raise ValueError(msg)
         return self
 
 
@@ -183,6 +194,75 @@ def _not_checked(
         explanation=text,
         unit=unit,
         missing=missing,
+    )
+
+
+def _mppt_current_check(
+    *,
+    key: str,
+    label: str,
+    scope: str,
+    total: OptDec,
+    total_name: str,
+    limit: OptDec,
+    limit_name: str,
+    missing: list[str],
+    rule: tuple[Decimal, RuleInput] | None,
+    pack: RulePackInput | None,
+    unverified: list[str],
+) -> Check:
+    """Compare ``total × factor`` with the inverter limit. The factor comes only from the
+    project's published rule pack; without one the check is NOT CHECKED."""
+    if rule is None:
+        why = (
+            "no rule pack is selected for this project"
+            if pack is None
+            else f"rule pack {pack.label()} has no rule for this design factor"
+        )
+        return Check(
+            key=key,
+            label=label,
+            scope=scope,
+            status=CheckStatus.NOT_CHECKED,
+            explanation=f"Not checked: the comparison needs a design factor from the project's"
+            f" country/jurisdiction rule pack, and {why} — engineer review required.",
+            value=_fmt(total),
+            limit=_fmt(limit),
+            unit="A",
+            missing=["rule pack design factor"],
+        )
+    factor, r = rule
+    need = [*missing, *([limit_name] if limit is None else [])]
+    if total is None or limit is None:
+        return Check(
+            key=key,
+            label=label,
+            scope=scope,
+            status=CheckStatus.NOT_CHECKED,
+            explanation=f"Not checked: missing {', '.join(need)} — engineer review required.",
+            limit=_fmt(limit),
+            unit="A",
+            missing=need,
+            rule_ids=[r.rule_id],
+        )
+    design = design_current(total, factor)
+    result = _compare(
+        key=key,
+        label=label,
+        scope=scope,
+        ok=design <= limit,
+        value=design,
+        limit=limit,
+        unit="A",
+        relation="≤" if design <= limit else ">",
+        unverified=unverified,
+    )
+    basis = (
+        f"{total_name} {plain(total)} A × design factor {plain(factor)}"
+        f" ({pack.label() if pack else ''}: {r.source}) = {plain(design)} A. "
+    )
+    return result.model_copy(
+        update={"explanation": basis + result.explanation, "rule_ids": [r.rule_id]}
     )
 
 
@@ -518,8 +598,8 @@ def _calculate(inp: PvStringInput) -> CalculationOutput:
                 [],
                 "A",
                 why="Not checked: needs the module maximum series fuse rating, inverter reverse"
-                " current contribution and a design factor from an active jurisdiction rule pack"
-                f" (none loaded). Module maximum series fuse: {_fmt(m.max_series_fuse_a) or '—'}"
+                " current contribution (not captured yet) and the project's jurisdiction rules."
+                f" Module maximum series fuse: {_fmt(m.max_series_fuse_a) or '—'}"
                 f" A; parallel strings on this MPPT entry: {s.parallel_strings}.",
             )
         )
@@ -566,32 +646,35 @@ def _calculate(inp: PvStringInput) -> CalculationOutput:
                 missing=[x for x in current_missing if x.startswith("isc_a")],
             ),
         ]
-        rule_pack_reason = (
-            "Not checked: the comparison needs a design factor from an active country/"
-            "jurisdiction rule pack (none loaded) — engineer review required."
+        unverified = _unverified(
+            inv, *{g.module_ref: modules[g.module_ref] for g in groups}.values()
         )
         checks += [
-            Check(
+            _mppt_current_check(
                 key="mppt_operating_current",
                 label="MPPT operating current vs inverter maximum input current",
                 scope=scope,
-                status=CheckStatus.NOT_CHECKED,
-                explanation=rule_pack_reason,
-                value=_fmt(imp_total),
-                limit=_fmt(inv.max_input_current_per_mppt_a),
-                unit="A",
-                missing=["rule pack design factor"],
+                total=imp_total,
+                total_name="Σ Imp_STC",
+                limit=inv.max_input_current_per_mppt_a,
+                limit_name="max_input_current_per_mppt_a",
+                missing=[x for x in current_missing if x.startswith("imp_a")],
+                rule=find_factor(inp.rule_pack, RuleKey.PV_MPPT_OPERATING_CURRENT_FACTOR),
+                pack=inp.rule_pack,
+                unverified=unverified,
             ),
-            Check(
+            _mppt_current_check(
                 key="mppt_short_circuit_current",
                 label="MPPT short-circuit current vs inverter maximum short-circuit current",
                 scope=scope,
-                status=CheckStatus.NOT_CHECKED,
-                explanation=rule_pack_reason,
-                value=_fmt(isc_total),
-                limit=_fmt(inv.max_short_circuit_current_per_mppt_a),
-                unit="A",
-                missing=["rule pack design factor"],
+                total=isc_total,
+                total_name="Σ Isc_STC",
+                limit=inv.max_short_circuit_current_per_mppt_a,
+                limit_name="max_short_circuit_current_per_mppt_a",
+                missing=[x for x in current_missing if x.startswith("isc_a")],
+                rule=find_factor(inp.rule_pack, RuleKey.PV_MPPT_SHORT_CIRCUIT_CURRENT_FACTOR),
+                pack=inp.rule_pack,
+                unverified=unverified,
             ),
         ]
         layouts = {(g.module_ref, g.modules_per_string) for g in groups}
@@ -715,8 +798,8 @@ def _calculate(inp: PvStringInput) -> CalculationOutput:
             label="DC/AC ratio within allowed range",
             scope="system",
             status=CheckStatus.NOT_CHECKED,
-            explanation="Not checked: no DC/AC ratio limit is defined (no active rule pack); the"
-            " engineer compares it with manufacturer guidance.",
+            explanation="Not checked: no DC/AC ratio limit is defined in this calculation"
+            " version; the engineer compares it with manufacturer guidance.",
             value=_fmt(ratio),
         )
     )
@@ -750,10 +833,18 @@ def _calculate(inp: PvStringInput) -> CalculationOutput:
             + ", ".join(unverified_items)
             + ". Results using them are WARNING at best."
         )
-    warnings.append(
-        "No country/jurisdiction rule pack is active: current, fuse and DC/AC ratio limits are"
-        " NOT CHECKED."
-    )
+    if inp.rule_pack is None:
+        warnings.append(
+            "No country/jurisdiction rule pack is selected for this project: MPPT current checks"
+            " are NOT CHECKED. String fuse and DC/AC ratio limits are NOT CHECKED in this"
+            " calculation version."
+        )
+    else:
+        warnings.append(
+            f"Rule pack {inp.rule_pack.label()} ({inp.rule_pack.country_code}, effective"
+            f" {inp.rule_pack.effective_from.isoformat()}) supplied the design factors used."
+            " String fuse and DC/AC ratio limits are NOT CHECKED in this calculation version."
+        )
     unresolved = sorted(
         {name for v in values for name in v.missing} | {n for c in checks for n in c.missing}
     )

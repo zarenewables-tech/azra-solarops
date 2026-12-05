@@ -483,7 +483,7 @@ export interface RunDetail extends RunSummary {
         design_current_basis: string;
       }
     >;
-    rule_pack: null | Record<string, unknown>;
+    rule_pack: null | RunRulePack;
   };
   output: CalcOutput | null;
   warnings: string[];
@@ -622,3 +622,14 @@ export const cableTablesApi = {
     );
   },
 };
+
+/** The rule pack recorded in a run's provenance (calculations/service.py). */
+export interface RunRulePack {
+  id: string;
+  name: string;
+  version: string;
+  effective_from: string | null;
+  effective_to: string | null;
+  content_sha256: string | null;
+  approved_at: string | null;
+}

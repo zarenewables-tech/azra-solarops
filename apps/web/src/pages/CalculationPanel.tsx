@@ -308,9 +308,13 @@ function RunView({
         <div>
           <dt className="font-semibold">Rule pack</dt>
           <dd>
-            {run.rule_pack_id
-              ? `${run.rule_pack_id} ${run.rule_pack_version ?? ""}`
-              : "None active — jurisdiction-dependent checks are NOT CHECKED"}
+            {run.provenance.rule_pack
+              ? `${run.provenance.rule_pack.name} v${run.provenance.rule_pack.version}` +
+                ` (effective ${run.provenance.rule_pack.effective_from ?? "—"}; content` +
+                ` ${(run.provenance.rule_pack.content_sha256 ?? "").slice(0, 12)})`
+              : run.rule_pack_id
+                ? `${run.rule_pack_id} v${run.rule_pack_version ?? ""}`
+                : "None selected for this project — checks that need jurisdiction values are NOT CHECKED"}
           </dd>
         </div>
       </dl>

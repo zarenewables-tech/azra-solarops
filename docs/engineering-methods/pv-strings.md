@@ -56,3 +56,13 @@ not verified against its datasheet is reported as WARNING.
 - Module current is not temperature-corrected (blueprint 11 allows it only with a rule).
 - The string layout is repeated on every unit of an inverter entry.
 - Bifacial gain, mismatch and module degradation are not modelled.
+
+## Version 1.1.0 (Sprint 6): rule-pack design factors
+
+With a published rule pack selected for the project, the MPPT checks compare
+`Σ Imp(STC) × pv.mppt_operating_current_factor` with the inverter maximum input current per MPPT,
+and `Σ Isc(STC) × pv.mppt_short_circuit_current_factor` with the inverter maximum short-circuit
+current per MPPT. Each factor is used only if the pack has it. Currents are STC values; no
+temperature correction is applied. Unverified equipment still turns a PASS into WARNING. The check
+records the rule id and the source and clause. Without a pack, or without the rule, the check is
+NOT CHECKED, as in 1.0.0. **Needs Azra review** with the first approved pack.

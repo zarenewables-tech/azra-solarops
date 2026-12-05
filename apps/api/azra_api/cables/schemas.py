@@ -9,9 +9,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from azra_api.cables.models import CircuitKind, ConductorMaterial
+from azra_api.cables.models import ConductorMaterial
 from azra_api.equipment.models import VerificationStatus
 from calculation_engine.cables import CircuitPhase
+from calculation_engine.rules import CircuitKind
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Required120 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]

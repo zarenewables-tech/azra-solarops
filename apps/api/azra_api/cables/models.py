@@ -35,20 +35,12 @@ from azra_api.db.mixins import OrgOwned, Timestamps, UUIDPrimaryKey
 from azra_api.db.types import string_enum
 from azra_api.equipment.models import VerificationStatus
 from calculation_engine.cables import CircuitPhase
+from calculation_engine.rules import CircuitKind
 
 
 class ConductorMaterial(StrEnum):
     COPPER = "copper"
     ALUMINIUM = "aluminium"
-
-
-class CircuitKind(StrEnum):
-    DC_STRING = "dc_string"
-    DC_FEEDER = "dc_feeder"
-    BESS_DC = "bess_dc"
-    AC_INVERTER_OUTPUT = "ac_inverter_output"
-    AC_FEEDER = "ac_feeder"
-    OTHER = "other"
 
 
 class CableTable(UUIDPrimaryKey, OrgOwned, Timestamps, Base):

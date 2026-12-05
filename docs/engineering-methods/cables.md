@@ -76,3 +76,11 @@ engineer, never a selection.
 
 None yet. Azra reviewers must supply signed cases (see `golden-case-template/`) before the method
 can be marked approved.
+
+## Version 1.1.0 (Sprint 6): rule-pack voltage-drop limits
+
+A voltage-drop limit entered on the cable run (with its source) is a project-specific override
+and is always used. If the run has none, the limit for the run's circuit kind from the project's
+published rule pack (`cable.voltage_drop_limit_pct`) is used. The check names the pack, its source
+and clause, and the rule id. Candidate sizes use the same effective limit. With neither, the check
+is NOT CHECKED.
