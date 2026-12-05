@@ -330,6 +330,43 @@ def test_issued_invoices_and_events_are_locked(harness: ApiHarness, api_settings
         engine.dispose()
 
 
+def test_blank_webhook_secret_keeps_provider_off(
+    harness_factory: Callable[[Settings], ApiHarness], api_settings: Settings
+) -> None:
+    h = harness_factory(
+        api_settings.model_copy(
+            update={
+                "stripe_secret_key": SecretStr("sk_test_synthetic"),
+                "stripe_webhook_secret": SecretStr("  "),
+                "razorpay_key_id": "rzp_test_synthetic",
+                "razorpay_key_secret": SecretStr("syn-key-secret"),
+                "razorpay_webhook_secret": SecretStr(""),
+            }
+        )
+    )
+    s = setup(h, api_settings, "inv-blank.example.com", country="US")
+    inv = issued_invoice(s)
+    assert inv["provider"] == "manual"
+    assert inv["online_payment"] is False
+    assert s["owner"].post(f"{s['invoices']}/{inv['id']}/pay").status_code == 409
+    # A forged event signed with an empty key is not accepted.
+    raw = b'{"id":"evt_forged","type":"checkout.session.completed"}'
+    t = str(int(time.time()))
+    sig = hmac.new(b"", t.encode() + b"." + raw, hashlib.sha256).hexdigest()
+    forged = h.new_client().client.post(
+        "/api/v1/billing/webhooks/stripe",
+        content=raw,
+        headers={"Stripe-Signature": f"t={t},v1={sig}"},
+    )
+    assert forged.status_code == 404
+    rzp = h.new_client().client.post("/api/v1/billing/webhooks/razorpay", content=b"{}")
+    assert rzp.status_code == 404
+    assert s["admin"].get(f"{ADMIN}/payment-providers").json() == {
+        "razorpay": False,
+        "stripe": False,
+    }
+
+
 def test_signature_helpers() -> None:
     body = b'{"x":1}'
     sig = hmac.new(b"k", body, hashlib.sha256).hexdigest()

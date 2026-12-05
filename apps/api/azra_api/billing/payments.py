@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from pydantic import SecretStr
+
 from azra_api.billing.models import PaymentProvider
 from azra_api.core.config import Settings
 
@@ -71,11 +73,33 @@ def provider_for(currency: str) -> PaymentProvider:
     return PaymentProvider.RAZORPAY if currency == "INR" else PaymentProvider.STRIPE
 
 
-def configured(settings: Settings, provider: PaymentProvider) -> bool:
+def secret_value(secret: SecretStr | None) -> str | None:
+    """A configured secret, or None when it is missing or blank (never an empty HMAC key)."""
+    if secret is None:
+        return None
+    value = secret.get_secret_value().strip()
+    return value or None
+
+
+def webhook_secret(settings: Settings, provider: PaymentProvider) -> str | None:
     if provider == PaymentProvider.RAZORPAY:
-        return bool(settings.razorpay_key_id and settings.razorpay_key_secret)
+        return secret_value(settings.razorpay_webhook_secret)
     if provider == PaymentProvider.STRIPE:
-        return settings.stripe_secret_key is not None
+        return secret_value(settings.stripe_webhook_secret)
+    return None
+
+
+def configured(settings: Settings, provider: PaymentProvider) -> bool:
+    """Online payment is offered only when the API keys and the webhook secret are all set,
+    so every payment taken can be confirmed by a verified webhook."""
+    if webhook_secret(settings, provider) is None:
+        return False
+    if provider == PaymentProvider.RAZORPAY:
+        return bool(
+            (settings.razorpay_key_id or "").strip() and secret_value(settings.razorpay_key_secret)
+        )
+    if provider == PaymentProvider.STRIPE:
+        return secret_value(settings.stripe_secret_key) is not None
     return False
 
 
@@ -133,7 +157,7 @@ def create_checkout(
             raise PaymentError(_provider_message("Razorpay", data))
         return Checkout(str(data["id"]), str(data["short_url"]))
     if provider == PaymentProvider.STRIPE:
-        secret = settings.stripe_secret_key.get_secret_value() if settings.stripe_secret_key else ""
+        secret = secret_value(settings.stripe_secret_key) or ""
         form = urllib.parse.urlencode(
             {
                 "mode": "payment",

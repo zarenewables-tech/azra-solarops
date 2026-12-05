@@ -113,10 +113,8 @@ def pay_invoice(
 @admin_router.get("/payment-providers", response_model=PaymentProvidersOut)
 def payment_providers(admin: PlatformAdmin, settings: AppSettings) -> PaymentProvidersOut:
     return PaymentProvidersOut(
-        razorpay=payments.configured(settings, PaymentProvider.RAZORPAY)
-        and settings.razorpay_webhook_secret is not None,
-        stripe=payments.configured(settings, PaymentProvider.STRIPE)
-        and settings.stripe_webhook_secret is not None,
+        razorpay=payments.configured(settings, PaymentProvider.RAZORPAY),
+        stripe=payments.configured(settings, PaymentProvider.STRIPE),
     )
 
 
@@ -320,13 +318,12 @@ async def razorpay_webhook(
     signature: Annotated[str | None, Header(alias="X-Razorpay-Signature")] = None,
     event_id: Annotated[str | None, Header(alias="x-razorpay-event-id")] = None,
 ) -> dict[str, str]:
-    if settings.razorpay_webhook_secret is None:
+    secret = payments.webhook_secret(settings, PaymentProvider.RAZORPAY)
+    if secret is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Razorpay is not configured.")
     body = await request.body()
     try:
-        payments.verify_razorpay(
-            body, signature, settings.razorpay_webhook_secret.get_secret_value()
-        )
+        payments.verify_razorpay(body, signature, secret)
     except payments.SignatureError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid signature.") from exc
     payload = invoicing.parse_body(body)
@@ -342,14 +339,15 @@ async def stripe_webhook(
     settings: AppSettings,
     signature: Annotated[str | None, Header(alias="Stripe-Signature")] = None,
 ) -> dict[str, str]:
-    if settings.stripe_webhook_secret is None:
+    secret = payments.webhook_secret(settings, PaymentProvider.STRIPE)
+    if secret is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Stripe is not configured.")
     body = await request.body()
     try:
         payments.verify_stripe(
             body,
             signature,
-            settings.stripe_webhook_secret.get_secret_value(),
+            secret,
             now=int(time.time()),
             tolerance=settings.payment_webhook_tolerance_seconds,
         )
