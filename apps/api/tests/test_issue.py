@@ -141,11 +141,18 @@ def test_client_sees_issued_package_after_accepting(inline: ApiHarness) -> None:
     review_id = share(s).json()["reviews"][0]["id"]
     ok = decide(s["client_admin"], s, review_id, decision="accepted", confirm_statement=True)
     assert ok.status_code == 200, ok.text
-    assert issue(ae, s, "C").status_code == 202
+    done = issue(ae, s, "C")
+    assert done.status_code == 202
 
     portal = s["client_viewer"].get(s["pportal"]).json()
     [issued] = portal["issued_packages"]
     assert issued["purpose"] == "Issued for construction"
+    # The issue time, not when rendering finished.
+    assert issued["issued_at"][:16] == done.json()["issued_at"][:16]
+    # An issued revision can no longer be shared for client review.
+    again = share(s)
+    assert again.status_code == 409
+    assert "issued" in again.json()["detail"]
     doc = issued["documents"][0]
     dl = s["client_viewer"].get(f"{s['pportal']}/files/{doc['file_id']}/download")
     assert dl.status_code == 200

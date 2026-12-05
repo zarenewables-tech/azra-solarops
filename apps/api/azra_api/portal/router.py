@@ -73,7 +73,8 @@ def share_with_client(
     mailer: MailerDep,
 ) -> ProjectClientReviewsOut:
     project = get_project_or_404(db, ctx.organization.id, project_id)
-    rev = design.get_revision_or_404(db, project, body.design_revision_id)
+    # Same project lock as issuing and new revisions, so the status checked is current.
+    rev = design.get_revision_or_404(db, project, body.design_revision_id, for_edit=True)
     service.share(
         db,
         mailer,

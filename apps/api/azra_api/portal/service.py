@@ -228,7 +228,7 @@ def _issued_out(db: Session, reviews: list[ClientReview]) -> list[IssuedPackageO
             package_number=p.package_number,
             revision_code=p.revision_code,
             purpose=ISSUE_PURPOSES.get(p.issue_purpose or "", ""),
-            issued_at=p.generated_at or p.created_at,
+            issued_at=p.created_at,  # when the approving engineer issued it
             documents=[_doc_out(d) for d in docs if d.package_id == p.id],
         )
         for p in packages
