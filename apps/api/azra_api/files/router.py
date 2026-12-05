@@ -139,6 +139,9 @@ def list_files(
         stmt = stmt.where(StoredFile.superseded_by_file_id.is_(None))
     if category is not None:
         stmt = stmt.where(StoredFile.category == category)
+    else:
+        # Generated documents are listed with their package, not with intake files.
+        stmt = stmt.where(StoredFile.category != FileCategory.GENERATED_DOCUMENT)
     rows = db.execute(stmt.order_by(StoredFile.created_at.desc(), StoredFile.id)).all()
     return [_out(f, u) for f, u in rows]
 
@@ -163,6 +166,11 @@ def upload_file(
     supersedes_file_id: Annotated[uuid.UUID | None, Form()] = None,
 ) -> FileOut:
     limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
+    if category == FileCategory.GENERATED_DOCUMENT:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Generated documents are created by the document engine, not uploaded.",
+        )
     project = projects.get_project_or_404(db, ctx.organization.id, project_id)
 
     previous: StoredFile | None = None

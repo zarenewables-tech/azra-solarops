@@ -1,0 +1,230 @@
+"""Document engine: package content, notices and reproducible rendering (Sprint 7).
+
+# SYNTHETIC TEST FIXTURE — not design data. Every value below is an invented placeholder used
+# only to exercise layout and notices; none of it is engineering guidance.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+
+from reportlab.lib.pagesizes import A4, landscape, letter
+
+from document_engine.model import DocumentType
+from document_engine.package import (
+    CableItem,
+    EquipmentItem,
+    PackageInput,
+    ResultRow,
+    RunItem,
+    StringItem,
+    build_package,
+    length_text,
+    package_notices,
+)
+from document_engine.render import csv_cell, page_size, pdf_text, render_csv, render_pdf
+
+UNVERIFIED = "Engineering worksheet — jurisdiction compliance not verified"
+VERIFIED = "Jurisdiction profile verified — engineer review still required before issue"
+
+
+# SYNTHETIC TEST FIXTURE — not design data
+def run(module_key: str = "pv_strings", **overrides: object) -> RunItem:
+    data: dict[str, object] = {
+        "run_id": "run-1",
+        "module_key": module_key,
+        "module_title": "PV string calculation",
+        "calculation_version": "1.1.0",
+        "engine_version": "0.1.0",
+        "git_commit": "0" * 40,
+        "created_at": datetime(2026, 12, 5, tzinfo=UTC),
+        "created_by": "Asha",
+        "input_sha256": "a" * 64,
+        "inputs_current": True,
+        "rule_pack": "None selected",
+        "jurisdiction_status": "unverified",
+        "worksheet_label": UNVERIFIED,
+        "results": [
+            ResultRow(
+                kind="check",
+                key="syn.check",
+                scope="MPPT 1",
+                value="1",
+                limit="2",
+                unit="V",
+                status="PASS",
+                explanation="SYNTHETIC Σ ≤ limit",
+            ),
+            ResultRow(
+                kind="check",
+                key="syn.other",
+                scope="MPPT 1",
+                value=None,
+                limit=None,
+                unit="A",
+                status="NOT CHECKED",
+                explanation="SYNTHETIC no rule pack",
+            ),
+        ],
+        "inputs": [("strings[0].mppt_number", "1")],
+    }
+    data.update(overrides)
+    return RunItem.model_validate(data)
+
+
+# SYNTHETIC TEST FIXTURE — not design data
+def package(**overrides: object) -> PackageInput:
+    data: dict[str, object] = {
+        "organization_name": "SYNTHETIC Org",
+        "project_number": "PRJ-0001",
+        "project_name": "SYNTHETIC rooftop",
+        "site_address": "SYNTHETIC address",
+        "country_code": "IN",
+        "unit_system": "metric",
+        "revision_code": "R0",
+        "revision_status": "draft",
+        "package_number": 3,
+        "generated_by": "Asha",
+        "issue_date": date(2026, 12, 5),
+        "jurisdiction_label": UNVERIFIED,
+        "jurisdiction_verified": False,
+        "rule_pack": None,
+        "equipment": [
+            EquipmentItem(
+                tag="INV-1",
+                equipment_type="inverter",
+                manufacturer="SYN",
+                model="SYN-I",
+                verified_status="unverified",
+                source_type="manual",
+                ratings=[("max dc input voltage", "0 V")],
+            )
+        ],
+        "strings": [
+            StringItem(
+                inverter="INV-1 SYN SYN-I",
+                mppt_number=1,
+                modules_per_string=10,
+                parallel_string_count=2,
+                module="SYN-M",
+            )
+        ],
+        "cables": [
+            CableItem(
+                tag="C1",
+                circuit_kind="dc_string",
+                phase="dc",
+                from_label="A",
+                to_label="B",
+                one_way_length_m="30",
+            )
+        ],
+        "runs": [run()],
+        "expected_modules": [("pv_strings", "PV string calculation"), ("cables", "Cable calc")],
+    }
+    data.update(overrides)
+    return PackageInput.model_validate(data)
+
+
+def test_package_order_numbers_and_blank_signatures() -> None:
+    docs = build_package(package())
+    assert [d.document_type for d in docs] == [
+        DocumentType.PACKAGE_INDEX,
+        DocumentType.EQUIPMENT_SCHEDULE,
+        DocumentType.STRING_SCHEDULE,
+        DocumentType.CABLE_SCHEDULE,
+        DocumentType.CALCULATION_REPORT,
+    ]
+    assert docs[-1].title_block.document_number == "PRJ-0001-CALC-PV-STRINGS"
+    for d in docs:
+        assert d.title_block.checked_by == ""
+        assert d.title_block.approved_by == ""
+        assert d.title_block.package_label == "Draft package 3"
+        assert d.title_block.jurisdiction_reference == UNVERIFIED
+    index_rows = docs[0].tables[0].rows
+    assert [r[0] for r in index_rows] == [d.title_block.document_number for d in docs]
+
+
+def test_notices_name_every_gap() -> None:
+    notices = package_notices(package())
+    assert UNVERIFIED in notices
+    assert any("No rule pack is selected" in n for n in notices)
+    assert any("not verified against a datasheet: INV-1" in n for n in notices)
+    assert any("Cable calc: no calculation run" in n for n in notices)
+    assert any("1 NOT CHECKED" in n for n in notices)
+
+    stale = package_notices(package(runs=[run(inputs_current=False)], equipment=[]))
+    assert any("design changed after the run" in n for n in stale)
+    assert any("No equipment is recorded" in n for n in stale)
+
+
+def test_verified_jurisdiction_has_no_unverified_notice() -> None:
+    clean = package(
+        jurisdiction_label=VERIFIED,
+        jurisdiction_verified=True,
+        rule_pack="SYNTHETIC pack v1",
+        runs=[],
+        expected_modules=[],
+        equipment=[],
+    )
+    notices = package_notices(clean)
+    assert UNVERIFIED not in notices
+    assert not any("rule pack" in n for n in notices)
+
+
+def test_schedules_show_values_as_entered() -> None:
+    docs = {d.document_type: d for d in build_package(package(unit_system="imperial"))}
+    strings = docs[DocumentType.STRING_SCHEDULE]
+    assert strings.tables[0].rows == [["INV-1 SYN SYN-I", "1", "SYN-M", "10", "2", "20", "-", "-"]]
+    cables = docs[DocumentType.CABLE_SCHEDULE].tables[0].rows[0]
+    assert cables[5] == "30 m (98.4 ft)"
+    assert cables[6] == "Engineer selection required"
+    report = docs[DocumentType.CALCULATION_REPORT]
+    assert UNVERIFIED in report.sections[0].notices
+    assert "Check results: 1 PASS, 1 NOT CHECKED" in report.sections[0].paragraphs
+
+
+def test_length_text() -> None:
+    assert length_text(None, "metric") == "-"
+    assert length_text("12.5", "metric") == "12.5 m"
+    assert length_text("0.3048", "imperial") == "0.3048 m (1.0 ft)"
+
+
+def test_pdf_is_reproducible_and_sized_by_country() -> None:
+    docs = build_package(package())
+    first = render_pdf(docs[-1], "IN")
+    assert first.startswith(b"%PDF")
+    assert first == render_pdf(docs[-1], "IN")
+    assert render_pdf(docs[-1], "US") != first
+    assert page_size("IN") == landscape(A4)
+    assert page_size("US") == landscape(letter)
+
+
+def test_pdf_text_keeps_symbols_readable() -> None:
+    assert pdf_text("Σ I ≤ 10 Ω — 25 °C") == "sum  I <= 10 ohm — 25 °C"
+    assert pdf_text("日本") == "??"
+
+
+def test_csv_has_bom_and_header() -> None:
+    docs = build_package(package())
+    data = render_csv(docs[2].tables[0])
+    assert data.startswith(b"\xef\xbb\xbf")
+    lines = data.decode("utf-8-sig").splitlines()
+    assert lines[0].startswith("Inverter,MPPT,Module")
+    assert len(lines) == 2
+
+
+def test_csv_neutralises_formulas() -> None:
+    assert csv_cell("=HYPERLINK(1)") == "'=HYPERLINK(1)"
+    assert csv_cell("+1+1") == "'+1+1"
+    assert csv_cell("@SUM(A1)") == "'@SUM(A1)"
+    assert csv_cell("-2+3") == "'-2+3"
+    assert csv_cell("-5.5") == "-5.5"
+    assert csv_cell("-") == "-"
+    assert csv_cell("INV-1") == "INV-1"
+    evil = package(
+        cables=[CableItem(tag="=cmd", circuit_kind="dc", phase="dc", from_label="+x", to_label="B")]
+    )
+    data = render_csv(build_package(evil)[3].tables[0]).decode("utf-8-sig")
+    assert "'=cmd" in data
+    assert "'+x" in data

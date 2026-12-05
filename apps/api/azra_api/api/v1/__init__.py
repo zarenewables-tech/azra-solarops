@@ -7,6 +7,7 @@ from azra_api.cables import router as cables
 from azra_api.calculations import router as calculations
 from azra_api.clients import router as clients
 from azra_api.design import router as design
+from azra_api.documents import router as documents
 from azra_api.equipment import router as equipment
 from azra_api.files import router as files
 from azra_api.projects import router as projects
@@ -25,5 +26,6 @@ router.include_router(cables.tables_router)
 router.include_router(design.router)
 router.include_router(cables.runs_router)
 router.include_router(calculations.router)
+router.include_router(documents.router)
 router.include_router(rules.rules_router)
 router.include_router(rules.admin_router)

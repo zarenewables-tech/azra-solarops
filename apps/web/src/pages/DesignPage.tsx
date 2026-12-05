@@ -35,6 +35,7 @@ import {
 import { errorText } from "../components/ui/errorText";
 import { CableRuns } from "./CableRuns";
 import { CalculationPanel, StringLayout } from "./CalculationPanel";
+import { DocumentPackages } from "./DocumentPackages";
 import { VerificationBadge } from "./EquipmentPage";
 
 const UNVERIFIED_LABEL = "Engineering worksheet — jurisdiction compliance not verified";
@@ -815,6 +816,9 @@ export function DesignPage() {
                   revision={revision.data}
                   module="cables"
                 />
+              ) : null}
+              {can("documents.read") ? (
+                <DocumentPackages orgId={orgId} projectId={projectId} revision={revision.data} />
               ) : null}
             </div>
           )}

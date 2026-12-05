@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     # ---- Project files (Sprint 2) ----
     # "local" keeps files on the API server's disk; an S3-compatible backend follows in Sprint 10.
     file_storage_backend: Literal["local"] = "local"
+    # "rq": a worker process (`make worker`) renders documents; "inline": the API renders them
+    # straight after the request (tests and single-process demos).
+    job_backend: Literal["rq", "inline"] = "rq"
     file_storage_path: str = "./var/files"
     max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
     rate_limit_upload_per_hour: int = Field(default=300, ge=1)

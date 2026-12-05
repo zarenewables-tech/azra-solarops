@@ -48,6 +48,8 @@ class Permission(StrEnum):
     DESIGN_EDIT = "design.edit"
     CALCULATIONS_READ = "calculations.read"
     CALCULATIONS_RUN = "calculations.run"
+    DOCUMENTS_READ = "documents.read"
+    DOCUMENTS_GENERATE = "documents.generate"
 
 
 ROLE_LABELS: dict[Role, str] = {
@@ -134,6 +136,16 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
     # Running a calculation records a result; it never approves anything.
     Permission.CALCULATIONS_RUN: _ADMINS
     | {Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER, Role.QA_CHECKER, Role.APPROVING_ENGINEER},
+    Permission.DOCUMENTS_READ: INTERNAL_ROLES,
+    # Generating records a draft package for review; it never issues or approves a document.
+    Permission.DOCUMENTS_GENERATE: _ADMINS
+    | {
+        Role.PROJECT_MANAGER,
+        Role.DESIGN_ENGINEER,
+        Role.CAD_DESIGNER,
+        Role.QA_CHECKER,
+        Role.APPROVING_ENGINEER,
+    },
 }
 
 

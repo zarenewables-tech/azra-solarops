@@ -215,3 +215,13 @@ shorter than 32 characters, or `CORS_ORIGINS=*`.
 ## License
 
 Proprietary. © Azra Renewable Private Limited. All rights reserved.
+
+## Draft document packages (Sprint 7)
+
+- On a design revision, **Generate draft package** snapshots the revision and a background
+  worker renders: the package index (revision stamp and every open gap), equipment, string and
+  cable schedules (PDF and CSV) and a calculation report for the newest run of each module.
+  Every page is marked as a draft; checked-by and approved-by stay blank. Design: ADR 0009.
+- Run the worker locally with `make worker` (docker compose starts a `worker` service). Set
+  `JOB_BACKEND=inline` to render inside the API instead.
+

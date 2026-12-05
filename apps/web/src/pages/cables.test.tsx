@@ -176,6 +176,7 @@ describe("Cable runs on the design page", () => {
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
       [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
       [`GET ${tables}`]: () => json([makeTable()]),
       [`GET ${tables}/t-1`]: () => json(makeTable()),
       [`POST ${revs}/r-0/cable-runs`]: () => json(r0, 201),
@@ -223,6 +224,7 @@ describe("Cable runs on the design page", () => {
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
       [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
       [`GET ${tables}`]: () => json([]),
     });
     renderApp(`/projects/${PID}/design`);
@@ -247,6 +249,7 @@ describe("Cable runs on the design page", () => {
       [`GET ${revs}/r-0`]: () => json(r0),
       [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
       [`GET ${revs}/r-0/calculations`]: () => json([run]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
       [`GET ${revs}/r-0/calculations/run-c`]: () => json(run),
     });
     renderApp(`/projects/${PID}/design`);

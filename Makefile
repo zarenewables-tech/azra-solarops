@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 WEB := apps/web
 
-.PHONY: help setup env deps api web lint format typecheck test test-integration web-check check up down logs migrate platform-admin
+.PHONY: help setup env deps api web lint format typecheck test test-integration web-check check up down logs migrate platform-admin worker
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -20,6 +20,11 @@ deps: ## Start PostgreSQL, Redis and Mailpit (needed by the API and its tests)
 api: ## Run the API with auto-reload on :8000 (needs postgres + redis)
 	uv run alembic upgrade head
 	uv run uvicorn azra_api.main:app --reload --app-dir apps/api --port 8000
+
+REDIS_URL ?= redis://localhost:6379/0
+
+worker: ## Run the background worker that renders document packages (needs redis)
+	uv run rq worker documents --url "$(REDIS_URL)"
 
 web: ## Run the Vite dev server on :5173
 	cd $(WEB) && npm run dev
