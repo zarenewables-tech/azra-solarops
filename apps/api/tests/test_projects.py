@@ -311,11 +311,11 @@ def test_intake_gate_and_signoff_block(harness: ApiHarness) -> None:
     assert r.json()["status"] == "ready_for_engineering"
     assert owner.post(f"{base}/status", json={"status": "ready_for_engineering"}).status_code == 409
 
-    # Approval and delivery need the engineer sign-off workflow, which does not exist yet.
+    # Approval and delivery need an approved / issued design revision (none exists here).
     for blocked in ("approved_for_issue", "delivered"):
         r = owner.post(f"{base}/status", json={"status": blocked})
         assert r.status_code == 409
-        assert "sign-off" in r.json()["detail"]
+        assert "approving engineer" in r.json()["detail"]
 
     for allowed in ("on_hold", "awaiting_client", "cancelled"):
         assert owner.post(f"{base}/status", json={"status": allowed}).status_code == 200

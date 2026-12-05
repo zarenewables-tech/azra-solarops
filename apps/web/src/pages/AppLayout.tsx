@@ -123,6 +123,16 @@ export function AppLayout() {
                 Audit log
               </NavLink>
             ) : null}
+            {can("billing.read") ? (
+              <NavLink to="/billing" className={navClass}>
+                Billing
+              </NavLink>
+            ) : null}
+            {me.user.is_platform_admin ? (
+              <NavLink to="/admin/billing" className={navClass}>
+                Plans &amp; credits (Azra)
+              </NavLink>
+            ) : null}
           </nav>
         ) : null}
       </header>

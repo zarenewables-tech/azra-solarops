@@ -150,7 +150,7 @@ describe("Project page", () => {
     });
   });
 
-  it("does not offer approval or delivery statuses and shows gate errors", async () => {
+  it("offers every other status and shows gate errors", async () => {
     mockApi({
       ...routes(makeProject()),
       [`POST ${base}/projects/${PID}/status`]: () =>
@@ -169,8 +169,8 @@ describe("Project page", () => {
     const values = within(select)
       .getAllByRole("option")
       .map((o) => (o as HTMLOptionElement).value);
-    expect(values).not.toContain("approved_for_issue");
-    expect(values).not.toContain("delivered");
+    expect(values).toContain("approved_for_issue");
+    expect(values).toContain("delivered");
     expect(values).not.toContain("intake");
 
     await userEvent.selectOptions(select, "ready_for_engineering");

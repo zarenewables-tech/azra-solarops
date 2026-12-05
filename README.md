@@ -3,12 +3,12 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 8 complete (QA review, client portal, issued packages and version compare).** Identity and teams, clients and project
+> **Status: Sprint 9 part 1 (plans, subscriptions and project credits) done; Sprint 8 complete.** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
 > (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
 > review with checker and approving-engineer sign-off, the client review portal, issuing approved
-> packages and comparing package versions work. No rule values are shipped. See
+> packages and comparing package versions, and plans with a project-credit ledger work. No rule values are shipped. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
@@ -259,6 +259,16 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
   approval. Clients see the issued documents of revisions they reviewed.
 - On the project page, **Compare package versions** shows what changed between two packages.
   Design: ADR 0014.
+
+## Plans and project credits (Sprint 9)
+
+- Azra's platform admins manage plans under **Plans & credits (Azra)**: prices, seats and
+  credits are data with effective dates, per market (India INR, US USD). Offered plans never
+  change; a new price is a new version. Admins start an organisation's plan, record bought
+  credits and corrections, and refund charges.
+- Owners and admins see **Billing**: plan, balance and every credit movement, with a check that
+  the ledger adds up. Credits are used once when a project starts engineering and once for
+  each revision marked outside the original scope. Design: ADR 0015.
 
 ## Logo and title block
 

@@ -2,6 +2,8 @@ import { Link, Route, Routes } from "react-router";
 
 import { AppLayout } from "./pages/AppLayout";
 import { AuditPage } from "./pages/AuditPage";
+import { BillingAdminPage } from "./pages/BillingAdminPage";
+import { BillingPage } from "./pages/BillingPage";
 import { CableTablesPage } from "./pages/CableTablesPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -58,6 +60,8 @@ export function App() {
         <Route path="team" element={<TeamPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="audit" element={<AuditPage />} />
+        <Route path="billing" element={<BillingPage />} />
+        <Route path="admin/billing" element={<BillingAdminPage />} />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

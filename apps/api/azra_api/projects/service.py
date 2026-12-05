@@ -769,11 +769,7 @@ def change_status(
     if new_status == project.status:
         raise HTTPException(status.HTTP_409_CONFLICT, "The project already has that status.")
     if new_status in SIGNOFF_REQUIRED:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "This status needs the approving-engineer sign-off workflow, which is not available "
-            "yet. A project cannot be marked approved or delivered without it.",
-        )
+        _require_signoff(db, project, new_status)
     if new_status in INTAKE_GATED:
         result = evaluate(db, project)
         if not result.ready_for_engineering:
@@ -788,6 +784,12 @@ def change_status(
     old = project.status
     project.status = new_status
     details: dict[str, Any] = {"from": old.value, "to": new_status.value}
+    if new_status == ProjectStatus.ENGINEERING_IN_PROGRESS:
+        from azra_api.billing.service import charge_project  # import cycle: billing reads projects
+
+        charge = charge_project(db, project, actor)
+        if charge is not None:
+            details["credits_used"] = -charge.credit_delta
     if note:
         details["note"] = note
     record_activity(
@@ -799,6 +801,56 @@ def change_status(
         details,
         ip=ip,
     )
+
+
+def _require_signoff(db: Session, project: Project, new_status: ProjectStatus) -> None:
+    """Approved for issue needs an internally approved (or issued) latest revision; delivered
+    needs an issued one with its issued package ready (ADR 0011, ADR 0014)."""
+    from azra_api.design.models import DesignRevision, RevisionStatus
+    from azra_api.documents.models import (
+        DocumentPackage,
+        PackageKind,
+        PackageStatus,
+    )
+
+    latest = db.scalar(
+        select(DesignRevision)
+        .where(
+            DesignRevision.project_id == project.id,
+            DesignRevision.organization_id == project.organization_id,
+        )
+        .order_by(DesignRevision.revision_number.desc())
+        .limit(1)
+    )
+    if new_status == ProjectStatus.APPROVED_FOR_ISSUE:
+        if latest is None or latest.status not in (
+            RevisionStatus.APPROVED,
+            RevisionStatus.ISSUED,
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Approved for issue needs the latest design revision approved by an approving "
+                "engineer in internal review.",
+            )
+        return
+    issued = (
+        latest is not None
+        and latest.status == RevisionStatus.ISSUED
+        and db.scalar(
+            select(DocumentPackage.id).where(
+                DocumentPackage.design_revision_id == latest.id,
+                DocumentPackage.package_kind == PackageKind.ISSUE,
+                DocumentPackage.status == PackageStatus.READY,
+            )
+        )
+        is not None
+    )
+    if not issued:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Delivered needs the latest design revision issued by an approving engineer, with "
+            "its issued package ready.",
+        )
 
 
 def _status_label(value: ProjectStatus) -> str:

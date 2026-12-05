@@ -96,6 +96,8 @@ class DesignRevision(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
     )
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Blueprint 7.4: whether the revision is outside the original scope and uses credits.
+    outside_original_scope: Mapped[bool] = mapped_column(default=False)
 
 
 class PvSystemConfiguration(UUIDPrimaryKey, OrgOwned, Timestamps, Base):

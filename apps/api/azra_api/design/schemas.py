@@ -32,6 +32,8 @@ class RevisionCreate(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
     ]
     change_source: ChangeSource
+    # Blueprint 7.4: a revision outside the original scope uses the plan's revision credits.
+    outside_original_scope: bool = False
 
 
 class RevisionSummary(BaseModel):
@@ -46,6 +48,7 @@ class RevisionSummary(BaseModel):
     created_by: PersonRef | None
     created_at: datetime
     superseded_at: datetime | None
+    outside_original_scope: bool = False
 
 
 class PvConfigurationIn(BaseModel):

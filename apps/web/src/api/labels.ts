@@ -30,9 +30,6 @@ export const STATUS_LABELS: Record<ProjectStatus, string> = {
   awaiting_utility: "Awaiting utility",
 };
 
-/** Statuses that need the approving-engineer sign-off workflow (not yet available). */
-export const SIGNOFF_STATUSES: ProjectStatus[] = ["approved_for_issue", "delivered"];
-
 export const TYPE_LABELS: Record<ProjectType, string> = {
   rooftop_pv: "Rooftop PV",
   ground_mount_pv: "Ground-mount PV",
