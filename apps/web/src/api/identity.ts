@@ -39,7 +39,13 @@ export type Permission =
   | "calculations.read"
   | "calculations.run"
   | "documents.read"
-  | "documents.generate";
+  | "documents.generate"
+  | "qa.read"
+  | "qa.templates_manage"
+  | "review.submit"
+  | "qa.check"
+  | "findings.resolve"
+  | "review.approve";
 
 export interface Organization {
   id: string;

@@ -48,6 +48,7 @@ def _run(
     project = get_project_or_404(db, ctx.organization.id, project_id)
     # Same lock as edits, so the inputs cannot change while they are read.
     rev = design.get_revision_or_404(db, project, revision_id, for_edit=True)
+    design.require_not_in_review(rev)
     run = service.run_module(
         db,
         module_key=module_key,
