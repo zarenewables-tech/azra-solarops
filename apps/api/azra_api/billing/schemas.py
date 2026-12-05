@@ -147,3 +147,92 @@ class OrgBillingSummary(BaseModel):
     plan_name: str | None
     subscription_status: SubscriptionStatus | None
     balance: int
+
+
+# ---- Invoices and provider events (ADR 0017) ----------------------------------------------
+
+
+class InvoiceLineIn(BaseModel):
+    description: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+    ]
+    quantity: Decimal = Field(gt=0, max_digits=9, decimal_places=3)
+    unit_price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+
+class InvoiceIn(BaseModel):
+    description: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    ]
+    line_items: list[InvoiceLineIn] = Field(min_length=1, max_length=50)
+    tax_percent: Decimal = Field(default=Decimal(0), ge=0, le=100, max_digits=7, decimal_places=4)
+    # Where the tax percentage comes from; required when tax is charged.
+    tax_note: str = Field(default="", max_length=300)
+    credits_to_grant: int = Field(default=0, ge=0, le=1_000_000)
+    due_date: date
+
+
+class InvoiceLineOut(BaseModel):
+    description: str
+    quantity: PlainDecimal
+    unit_price: Decimal
+    amount: Decimal
+
+
+class InvoiceOut(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    organization_name: str
+    invoice_number: str | None
+    description: str
+    line_items: list[InvoiceLineOut]
+    currency: str
+    subtotal: Decimal
+    tax_percent: PlainDecimal
+    tax_note: str
+    tax: Decimal
+    total: Decimal
+    credits_to_grant: int
+    status: str
+    issued_at: datetime | None
+    due_date: date
+    provider: str
+    online_payment: bool  # a provider is configured for this invoice's currency
+    checkout_url: str | None
+    paid_at: datetime | None
+    payment_reference: str | None
+    voided_at: datetime | None
+    void_reason: str | None
+    created_at: datetime
+
+
+class MarkPaidIn(BaseModel):
+    reference: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)
+    ]
+
+
+class VoidIn(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
+
+
+class CheckoutOut(BaseModel):
+    checkout_url: str
+
+
+class BillingEventOut(BaseModel):
+    id: uuid.UUID
+    provider: str
+    event_id: str
+    event_type: str
+    status: str
+    detail: str
+    organization_id: uuid.UUID | None
+    invoice_id: uuid.UUID | None
+    invoice_number: str | None
+    received_at: datetime
+
+
+class PaymentProvidersOut(BaseModel):
+    razorpay: bool
+    stripe: bool

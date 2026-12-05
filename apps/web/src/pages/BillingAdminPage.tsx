@@ -21,6 +21,7 @@ import {
 } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
 import { BillingSummary, LedgerHistory, Reconciliation } from "./billingParts";
+import { AdminInvoices, PaymentsOverview } from "./invoiceParts";
 
 const EMPTY_PLAN: PlanInput = {
   plan_code: "",
@@ -425,6 +426,12 @@ function OrganisationBilling({ orgId }: { orgId: string }) {
           </Button>
         </div>
       </form>
+      <AdminInvoices
+        orgId={orgId}
+        onPaid={() => {
+          void qc.invalidateQueries({ queryKey: key });
+        }}
+      />
       <Reconciliation billing={b} />
       <LedgerHistory
         billing={b}
@@ -454,6 +461,7 @@ export function BillingAdminPage() {
     <>
       <h1 className="text-2xl font-semibold">Plans and project credits</h1>
       <Plans />
+      <PaymentsOverview />
       <Card title="Organisations">
         {orgs.isPending ? <p className="text-sm text-slate-600">Loading…</p> : null}
         {orgs.isError ? <Alert tone="error">{errorText(orgs.error)}</Alert> : null}

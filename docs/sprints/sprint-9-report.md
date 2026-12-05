@@ -66,3 +66,44 @@ and tax rates. Upgrade → downgrade → upgrade checked.
 - Azra's GST rate(s) and their source, entered under Quotes → Tax rates; US sales-tax treatment
   if Azra quotes US clients.
 - Confirmation that per-line rounding (half-up to 2 decimals) matches Azra's invoicing.
+
+# Part 3 — Invoices, payment providers and webhooks
+
+Design: ADR 0017. Status: **part 3 done in software; online payment waits for Azra's
+provider accounts and keys.**
+
+## What works
+
+- Azra drafts, issues, voids and records bank payments for invoices on the **Plans & credits
+  (Azra)** page. Paying an invoice adds its project credits once.
+- Owners see their invoices on **Billing** and pay online when a provider is set up
+  (Razorpay for India, Stripe for the US); otherwise the page says to pay by bank transfer.
+- Provider webhooks are signature-checked, recorded once per event, and only a payment that
+  matches the invoice's payment link, amount and currency marks it paid. Others are listed for
+  Azra to check.
+- CSV export of issued invoices for Azra's accountant. Invoices are payment requests, not tax
+  invoices.
+
+## Migration
+
+`20261205_0016_invoices_and_billing_events` — `invoices`, `billing_events`, triggers freezing
+issued invoices and keeping events append-only. Upgrade → downgrade → upgrade checked.
+
+## Needs Azra
+
+- Razorpay and Stripe merchant accounts (subject to their eligibility rules), API keys and
+  webhook secrets in the server settings, and the webhook URLs registered with each provider.
+- The invoice number prefix Azra wants, and confirmation that tax invoices stay in Azra's
+  accounting system.
+
+# Sprint 9 checklist
+
+- [x] Market-aware plan catalogue (part 1)
+- [x] Quote and approval workflow (part 2)
+- [x] Project-credit ledger (part 1)
+- [x] India and US payment provider adapters, switched off until configured (part 3)
+- [x] Webhook idempotency (part 3)
+- [x] Controlled invoice export (part 3)
+
+Done-criterion met in software: credits are charged once, reconciled and visible to the
+organisation owner. Recommended next: Sprint 10 (dashboards, monitoring, production hardening).

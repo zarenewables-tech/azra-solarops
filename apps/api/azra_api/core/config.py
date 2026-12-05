@@ -67,6 +67,19 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_starttls: bool = False
 
+    # ---- Payments (Sprint 9, ADR 0017) ----
+    # Each provider stays switched off until its keys are set. India: Razorpay; US: Stripe
+    # (subject to Azra's merchant eligibility and the providers' current terms).
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: SecretStr | None = None
+    razorpay_webhook_secret: SecretStr | None = None
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+    # Stripe signs a timestamp; older deliveries are refused (replay protection).
+    payment_webhook_tolerance_seconds: int = 300
+    # Payment requests are numbered <prefix>000001 ... (not statutory tax invoice numbers).
+    invoice_number_prefix: str = "AZ-PR-"
+
     # ---- Project files (Sprint 2) ----
     # "local" keeps files on the API server's disk; an S3-compatible backend follows in Sprint 10.
     file_storage_backend: Literal["local"] = "local"

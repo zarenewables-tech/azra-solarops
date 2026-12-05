@@ -5,6 +5,7 @@ import { useAuth } from "../auth/authState";
 import { Alert, Card } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
 import { BillingSummary, LedgerHistory, Reconciliation } from "./billingParts";
+import { OrgInvoices } from "./invoiceParts";
 
 /** APP-27 Billing & usage: plan, project credits and every credit movement. */
 export function BillingPage() {
@@ -22,6 +23,7 @@ export function BillingPage() {
     <>
       <h1 className="text-2xl font-semibold">Billing and project credits</h1>
       <BillingSummary billing={b} />
+      <OrgInvoices orgId={orgId} />
       <Card title="Credit history">
         <div className="space-y-3">
           <Reconciliation billing={b} />
