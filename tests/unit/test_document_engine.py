@@ -22,7 +22,7 @@ from document_engine.package import (
     length_text,
     package_notices,
 )
-from document_engine.render import page_size, pdf_text, render_csv, render_pdf
+from document_engine.render import csv_cell, page_size, pdf_text, render_csv, render_pdf
 
 UNVERIFIED = "Engineering worksheet — jurisdiction compliance not verified"
 VERIFIED = "Jurisdiction profile verified — engineer review still required before issue"
@@ -212,3 +212,19 @@ def test_csv_has_bom_and_header() -> None:
     lines = data.decode("utf-8-sig").splitlines()
     assert lines[0].startswith("Inverter,MPPT,Module")
     assert len(lines) == 2
+
+
+def test_csv_neutralises_formulas() -> None:
+    assert csv_cell("=HYPERLINK(1)") == "'=HYPERLINK(1)"
+    assert csv_cell("+1+1") == "'+1+1"
+    assert csv_cell("@SUM(A1)") == "'@SUM(A1)"
+    assert csv_cell("-2+3") == "'-2+3"
+    assert csv_cell("-5.5") == "-5.5"
+    assert csv_cell("-") == "-"
+    assert csv_cell("INV-1") == "INV-1"
+    evil = package(
+        cables=[CableItem(tag="=cmd", circuit_kind="dc", phase="dc", from_label="+x", to_label="B")]
+    )
+    data = render_csv(build_package(evil)[3].tables[0]).decode("utf-8-sig")
+    assert "'=cmd" in data
+    assert "'+x" in data

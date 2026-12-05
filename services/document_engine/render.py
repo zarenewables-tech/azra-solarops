@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -236,10 +237,23 @@ def render_pdf(document: Document, country_code: str) -> bytes:
     return buf.getvalue()
 
 
+_NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
+
+
+def csv_cell(value: str) -> str:
+    """Neutralise text a spreadsheet would run as a formula (CSV injection): prefix it with an
+    apostrophe. Plain negative numbers and the "-" placeholder are left as they are."""
+    if not value:
+        return value
+    if value[0] in "=+@\t\r" or (value[0] == "-" and value != "-" and not _NUMBER.match(value)):
+        return "'" + value
+    return value
+
+
 def render_csv(table: DocTable) -> bytes:
     """UTF-8 with a byte-order mark so spreadsheet programs read units and symbols correctly."""
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\r\n")
-    writer.writerow(table.columns)
-    writer.writerows(table.rows)
+    writer.writerow([csv_cell(c) for c in table.columns])
+    writer.writerows([csv_cell(c) for c in row] for row in table.rows)
     return buf.getvalue().encode("utf-8-sig")
