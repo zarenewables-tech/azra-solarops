@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from "./client";
+import { apiGet, apiPost, apiPut, apiUpload, apiUrl } from "./client";
 import type { RevisionStatus } from "./equipment";
 import type { PersonRef } from "./projects";
 
@@ -117,7 +117,7 @@ export const reviewsApi = {
     revisionId: string,
     reviewId: string,
     itemId: string,
-    body: { result: ChecklistResult; note: string },
+    body: { result: ChecklistResult; note: string; evidence_file_id: string | null },
   ) =>
     apiPut<ReviewState>(`${base(orgId, projectId, revisionId)}/${reviewId}/items/${itemId}`, body),
   addFinding: (
@@ -133,9 +133,11 @@ export const reviewsApi = {
     revisionId: string,
     findingId: string,
     note: string,
+    evidenceFileId: string | null,
   ) =>
     apiPost<ReviewState>(`${base(orgId, projectId, revisionId)}/findings/${findingId}/resolve`, {
       note,
+      evidence_file_id: evidenceFileId,
     }),
   close: (orgId: string, projectId: string, revisionId: string, findingId: string) =>
     apiPost<ReviewState>(`${base(orgId, projectId, revisionId)}/findings/${findingId}/close`),
@@ -154,6 +156,21 @@ export const reviewsApi = {
     },
   ) => apiPost<ReviewState>(`${base(orgId, projectId, revisionId)}/${reviewId}/signoffs`, body),
 };
+
+/** Upload a QA evidence file to the project; returns its file id. */
+export async function uploadEvidence(orgId: string, projectId: string, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("category", "qa_evidence");
+  const stored = await apiUpload<{ id: string }>(
+    `/api/v1/organizations/${orgId}/projects/${projectId}/files`,
+    form,
+  );
+  return stored.id;
+}
+
+export const evidenceUrl = (orgId: string, projectId: string, fileId: string) =>
+  apiUrl(`/api/v1/organizations/${orgId}/projects/${projectId}/files/${fileId}/download`);
 
 export const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
   in_check: "Waiting for checker",

@@ -9,7 +9,9 @@ import {
   RESULTS,
   REVIEW_STATUS_LABELS,
   SEVERITY_LABELS,
+  evidenceUrl,
   reviewsApi,
+  uploadEvidence,
   type ChecklistItem,
   type ChecklistResult,
   type Finding,
@@ -53,6 +55,33 @@ function useReviewMutation<T>(ids: Ids, fn: (v: T) => Promise<ReviewState>) {
   });
 }
 
+function EvidencePicker({ onChange }: { onChange: (file: File | null) => void }) {
+  return (
+    <label className="block text-sm font-medium text-slate-700">
+      Evidence file (optional)
+      <input
+        type="file"
+        className="mt-1 block w-full text-sm"
+        onChange={(e) => {
+          onChange(e.target.files?.[0] ?? null);
+        }}
+      />
+    </label>
+  );
+}
+
+function EvidenceLink({ ids, fileId }: { ids: Ids; fileId: string | null }) {
+  if (!fileId) return null;
+  return (
+    <a
+      className="text-xs text-sky-700 underline"
+      href={evidenceUrl(ids.orgId, ids.projectId, fileId)}
+    >
+      Evidence file
+    </a>
+  );
+}
+
 function ChecklistRow({
   ids,
   review,
@@ -66,13 +95,19 @@ function ChecklistRow({
 }) {
   const [result, setResult] = useState<ChecklistResult>(item.result);
   const [note, setNote] = useState(item.note);
-  const save = useReviewMutation(ids, () =>
-    reviewsApi.setItem(ids.orgId, ids.projectId, ids.revisionId, review.id, item.id, {
+  const [file, setFile] = useState<File | null>(null);
+  const save = useReviewMutation(ids, async () => {
+    // A newly chosen file replaces the evidence; otherwise the current evidence is kept.
+    const evidence = file
+      ? await uploadEvidence(ids.orgId, ids.projectId, file)
+      : item.evidence_file_id;
+    return reviewsApi.setItem(ids.orgId, ids.projectId, ids.revisionId, review.id, item.id, {
       result,
       note,
-    }),
-  );
-  const dirty = result !== item.result || note !== item.note;
+      evidence_file_id: evidence,
+    });
+  });
+  const dirty = result !== item.result || note !== item.note || file !== null;
   return (
     <li className="rounded-md border border-slate-200 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -84,7 +119,8 @@ function ChecklistRow({
       {item.checked_by ? (
         <p className="mt-1 text-xs text-slate-500">
           Recorded by {item.checked_by.full_name}
-          {item.note ? `: ${item.note}` : ""}
+          {item.note ? `: ${item.note}` : ""}{" "}
+          <EvidenceLink ids={ids} fileId={item.evidence_file_id} />
         </p>
       ) : null}
       {canCheck ? (
@@ -119,6 +155,9 @@ function ChecklistRow({
           >
             Save
           </Button>
+          <div className="sm:col-span-3">
+            <EvidencePicker onChange={setFile} />
+          </div>
         </div>
       ) : null}
       {save.isError ? (
@@ -241,9 +280,11 @@ function NewFinding({ ids, review }: { ids: Ids; review: Review }) {
 function FindingRow({ ids, finding, myId }: { ids: Ids; finding: Finding; myId: string }) {
   const { can } = useAuth();
   const [note, setNote] = useState("");
-  const resolve = useReviewMutation(ids, () =>
-    reviewsApi.resolve(ids.orgId, ids.projectId, ids.revisionId, finding.id, note),
-  );
+  const [file, setFile] = useState<File | null>(null);
+  const resolve = useReviewMutation(ids, async () => {
+    const evidence = file ? await uploadEvidence(ids.orgId, ids.projectId, file) : null;
+    return reviewsApi.resolve(ids.orgId, ids.projectId, ids.revisionId, finding.id, note, evidence);
+  });
   const close = useReviewMutation(ids, (reopen: boolean) =>
     reopen
       ? reviewsApi.reopen(ids.orgId, ids.projectId, ids.revisionId, finding.id)
@@ -270,7 +311,8 @@ function FindingRow({ ids, finding, myId }: { ids: Ids; finding: Finding; myId: 
       </p>
       {finding.resolved_by ? (
         <p className="text-xs text-slate-600">
-          Resolution by {finding.resolved_by.full_name}: {finding.resolution_note}
+          Resolution by {finding.resolved_by.full_name}: {finding.resolution_note}{" "}
+          <EvidenceLink ids={ids} fileId={finding.resolution_evidence_file_id} />
         </p>
       ) : null}
       {finding.closed_by ? (
@@ -295,6 +337,9 @@ function FindingRow({ ids, finding, myId }: { ids: Ids; finding: Finding; myId: 
           >
             Mark resolved
           </Button>
+          <div className="sm:col-span-2">
+            <EvidencePicker onChange={setFile} />
+          </div>
         </div>
       ) : null}
       {finding.status === "resolved" && can("qa.check") && finding.resolved_by?.id !== myId ? (

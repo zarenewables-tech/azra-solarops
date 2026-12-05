@@ -640,6 +640,7 @@ describe("Internal QA review", () => {
     };
     const calls = mockApi({
       ...routes(() => state, {
+        [`POST ${proj}/files`]: () => json({ id: "f-ev" }, 201),
         [`PUT ${revs}/r-0/review/rv-1/items/i-1`]: () => {
           const first = review.items[0];
           if (!first) throw new Error("no item");
@@ -682,6 +683,8 @@ describe("Internal QA review", () => {
       await screen.findByText(/Approval is not possible yet: 1 checklist item/),
     ).toBeInTheDocument();
     await userEvent.selectOptions(card().getByLabelText("Result"), "PASS");
+    const evidence = new File(["%PDF-1.7 synthetic"], "markup.pdf", { type: "application/pdf" });
+    await userEvent.upload(card().getByLabelText("Evidence file (optional)"), evidence);
     await userEvent.click(card().getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(card().queryByText(/Approval is not possible yet/)).not.toBeInTheDocument();
@@ -691,6 +694,11 @@ describe("Internal QA review", () => {
     await userEvent.click(card().getByLabelText(statement));
     await userEvent.click(signBtn);
     expect(await screen.findByText("Checked, waiting for approval")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/items/i-1"))?.body).toEqual({
+      result: "PASS",
+      note: "",
+      evidence_file_id: "f-ev",
+    });
     const signed = calls.find((c) => c.url.endsWith("/signoffs"));
     expect(signed?.body).toEqual({
       review_type: "check",
