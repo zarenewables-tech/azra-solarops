@@ -87,7 +87,6 @@ _NOTICE = ParagraphStyle(
     spaceBefore=3,
     spaceAfter=3,
 )
-TITLE_BLOCK_HEIGHT = 30 * mm
 FOOTER_NOTE = (
     "Generated draft. Not approved for construction or submission; see the note on page 1."
 )
@@ -172,54 +171,171 @@ def _sld_flowable(drawing: SldDrawing, max_w: float, max_h: float) -> Any:
     return out
 
 
-def _draw_title_block(canvas: Canvas, tb: TitleBlock, width: float, margin: float) -> None:
-    """Fixed title block along the bottom of every page (blueprint 19.2)."""
-    x0, y0, w, h = margin, margin, width - 2 * margin, TITLE_BLOCK_HEIGHT
+TITLE_BLOCK_WIDTH = 64 * mm
+_LABEL_BLUE = colors.HexColor("#1D4ED8")
+CONFIDENTIAL_NOTE = (
+    "This information is confidential and is not to be disclosed to others without written "
+    "permission from the issuing organisation."
+)
+ISSUE_PURPOSES = (
+    "A - Issued for information",
+    "B - Issued for approval",
+    "C - Issued for construction",
+    "D - As built",
+)
+# (key, label, height in mm). Heights are scaled to fill the page height.
+_ROWS: tuple[tuple[str, str, float], ...] = (
+    ("consultancy", "Consultancy", 24),
+    ("client", "Client", 10),
+    ("project", "Project", 12),
+    ("location", "Location", 12),
+    ("sheet", "Sheet title", 10),
+    ("number", "Drawing no.", 8),
+    ("revision", "Revision / package", 8),
+    ("jurisdiction", "Jurisdiction", 12),
+    ("rule_pack", "Rule pack", 8),
+    ("note", "", 12),
+    ("date", "Date", 5.5),
+    ("prepared", "Prepared by", 5.5),
+    ("checked", "Checked by", 5.5),
+    ("approved", "Approved by", 5.5),
+    ("revtable", "", 13),
+    ("issue", "", 20),
+    ("scale", "", 9),
+)
+
+
+def _logo_image(logo: bytes) -> Any:
+    from reportlab.lib.utils import ImageReader
+
+    return ImageReader(io.BytesIO(logo))
+
+
+def _label(canvas: Canvas, x: float, y: float, text: str) -> None:
+    canvas.setFillColor(_LABEL_BLUE)
+    canvas.setFont("Helvetica-Bold", 5.5)
+    canvas.drawString(x, y, text.upper() + ":")
+    canvas.setFillColor(colors.black)
+
+
+def _lines(
+    canvas: Canvas, x: float, y: float, w: float, text: str, size: float, max_lines: int
+) -> None:
+    canvas.setFont("Helvetica", size)
+    for line in _wrap(pdf_text(text), w, "Helvetica", size)[:max_lines]:
+        canvas.drawString(x, y, line)
+        y -= size * 1.15
+
+
+def _draw_title_block(
+    canvas: Canvas,
+    tb: TitleBlock,
+    page: tuple[float, float],
+    margin: float,
+    page_no: int,
+    logo: bytes | None,
+) -> None:
+    """Title block down the right-hand edge of every page (blueprint 19.2), laid out after the
+    organisation's drawing template. Checked and approved by stay blank, and no issue purpose
+    is ticked: a generated draft is not issued."""
+    width, height = page
+    x0 = width - margin - TITLE_BLOCK_WIDTH
+    top = height - margin
+    usable = height - 2 * margin
+    scale = usable / sum(r[2] * mm for r in _ROWS)
+    w = TITLE_BLOCK_WIDTH
+    pad = 1.6 * mm
     canvas.setStrokeColor(colors.black)
     canvas.setLineWidth(0.6)
-    canvas.rect(x0, y0, w, h)
-    cols = [0.26, 0.30, 0.22, 0.22]
-    xs = [x0]
-    for c in cols:
-        xs.append(xs[-1] + w * c)
-    for x in xs[1:-1]:
-        canvas.line(x, y0, x, y0 + h)
-    cells: list[list[tuple[str, str]]] = [
-        [
-            ("Organisation", tb.organization_name),
-            ("Project", f"{tb.project_number} - {tb.project_name}"),
-            ("Site", tb.site_address),
-        ],
-        [
-            ("Document", tb.document_title),
-            ("Number / revision", f"{tb.document_number} / Rev {tb.revision_code}"),
-            ("Status", f"{tb.document_status} - {tb.package_label}"),
-            ("Purpose", tb.issue_purpose),
-        ],
-        [
-            ("Drawn by", tb.drawn_by),
-            ("Checked by", tb.checked_by or "(blank until reviewed)"),
-            ("Approved by", tb.approved_by or "(blank until approved)"),
-            ("Date / scale / units", f"{tb.issue_date.isoformat()} / {tb.scale} / {tb.units}"),
-        ],
-        [
-            ("Jurisdiction", tb.jurisdiction_reference),
-            ("Rule pack", tb.rule_pack_reference),
-        ],
-    ]
-    for col, entries in enumerate(cells):
-        cx = xs[col] + 2 * mm
-        cw = xs[col + 1] - xs[col] - 4 * mm
-        cy = y0 + h - 3 * mm
-        for label, value in entries:
-            canvas.setFont("Helvetica-Bold", 5.5)
-            canvas.drawString(cx, cy, pdf_text(label).upper())
-            cy -= 2.6 * mm
+    canvas.rect(x0, margin, w, usable)
+    values = {
+        "consultancy": tb.organization_name,
+        "client": tb.client_name,
+        "project": f"{tb.project_number} - {tb.project_name}",
+        "location": tb.site_address + (f" ({tb.location})" if tb.location else ""),
+        "sheet": tb.document_title,
+        "number": tb.document_number,
+        "revision": f"Rev {tb.revision_code} - {tb.package_label}",
+        "jurisdiction": tb.jurisdiction_reference,
+        "rule_pack": tb.rule_pack_reference,
+        "date": tb.issue_date.strftime("%d-%m-%Y"),
+        "prepared": tb.drawn_by,
+        "checked": tb.checked_by,
+        "approved": tb.approved_by,
+    }
+    y = top
+    for key, label, h_mm in _ROWS:
+        h = h_mm * mm * scale
+        canvas.setLineWidth(0.4)
+        canvas.line(x0, y - h, x0 + w, y - h)
+        tx, ty, tw = x0 + pad, y - pad - 2.0 * mm, w - 2 * pad
+        if key == "consultancy":
+            text_x = tx
+            if logo:
+                box = h - 2 * pad
+                canvas.drawImage(
+                    _logo_image(logo),
+                    tx,
+                    y - h + pad,
+                    width=box,
+                    height=box,
+                    preserveAspectRatio=True,
+                    anchor="sw",
+                    mask="auto",
+                )
+                text_x = tx + box + pad
+            _label(canvas, text_x, ty, label)
+            canvas.setFont("Helvetica-Bold", 8)
+            _lines(canvas, text_x, ty - 4 * mm, x0 + w - pad - text_x, values[key], 8, 3)
+        elif key in ("date", "prepared", "checked", "approved"):
+            _label(canvas, tx, y - h + 1.6 * mm, label)
             canvas.setFont("Helvetica", 6.5)
-            for line in _wrap(pdf_text(value), cw, "Helvetica", 6.5)[:2]:
-                canvas.drawString(cx, cy, line)
-                cy -= 2.6 * mm
-            cy -= 0.6 * mm
+            canvas.drawString(tx + 22 * mm, y - h + 1.6 * mm, pdf_text(values[key]))
+        elif key == "note":
+            _lines(canvas, tx, ty, tw, CONFIDENTIAL_NOTE, 5.2, 3)
+            _lines(canvas, tx, ty - 3 * 5.2 * 1.15 - 1.2 * mm, tw, f"Units: {tb.units}", 6, 1)
+        elif key == "revtable":
+            cols = (x0, x0 + 9 * mm, x0 + w - 18 * mm, x0 + w)
+            row_h = h / 2
+            canvas.line(x0, y - row_h, x0 + w, y - row_h)
+            for cx in cols[1:-1]:
+                canvas.line(cx, y, cx, y - h)
+            canvas.setFillColor(_LABEL_BLUE)
+            canvas.setFont("Helvetica-Bold", 5.5)
+            for cx, head in zip(cols, ("NO.", "REVISION", "DATE"), strict=False):
+                canvas.drawString(cx + pad, y - row_h + 1.6 * mm, head)
+            canvas.setFillColor(colors.black)
+            canvas.setFont("Helvetica", 6)
+            canvas.drawString(cols[0] + pad, y - h + 1.6 * mm, pdf_text(tb.revision_code))
+            canvas.drawString(
+                cols[1] + pad, y - h + 1.6 * mm, pdf_text(f"{tb.document_status}")[:34]
+            )
+            canvas.drawString(cols[2] + pad, y - h + 1.6 * mm, tb.issue_date.strftime("%d-%m-%Y"))
+        elif key == "issue":
+            step = h / (len(ISSUE_PURPOSES) + 1)
+            canvas.setFont("Helvetica", 5.8)
+            for n, purpose in enumerate(ISSUE_PURPOSES, start=1):
+                ly = y - n * step + 0.8 * mm
+                canvas.setFillColor(_LABEL_BLUE)
+                canvas.drawString(tx, ly, purpose.upper())
+                canvas.setFillColor(colors.black)
+                canvas.rect(x0 + w - pad - 3 * mm, ly - 0.5 * mm, 3 * mm, 3 * mm)  # unticked
+            canvas.setFont("Helvetica-Bold", 5.8)
+            canvas.setFillColor(colors.HexColor("#B91C1C"))
+            canvas.drawString(tx, y - h + 1.2 * mm, "NOT ISSUED - DRAFT FOR INTERNAL REVIEW")
+            canvas.setFillColor(colors.black)
+        elif key == "scale":
+            mid = x0 + w / 2
+            canvas.line(mid, y, mid, y - h)
+            _label(canvas, tx, ty, "Scale")
+            _lines(canvas, tx, ty - 3.2 * mm, w / 2 - 2 * pad, tb.scale, 6, 1)
+            _label(canvas, mid + pad, ty, "Sheet no")
+            _lines(canvas, mid + pad, ty - 3.2 * mm, w / 2 - 2 * pad, str(page_no), 6, 1)
+        else:
+            _label(canvas, tx, ty, label)
+            max_lines = max(1, int((h - 5 * mm) / (7 * 1.15 * 0.3528 * mm)))
+            _lines(canvas, tx, ty - 3.4 * mm, tw, values[key], 7, max_lines)
+        y -= h
 
 
 def _wrap(text: str, width: float, font: str, size: float) -> list[str]:
@@ -238,7 +354,7 @@ def _wrap(text: str, width: float, font: str, size: float) -> list[str]:
     return lines or [""]
 
 
-def render_pdf(document: Document, country_code: str) -> bytes:
+def render_pdf(document: Document, country_code: str, logo: bytes | None = None) -> bytes:
     size = page_size(country_code)
     margin = 10 * mm
     buf = io.BytesIO()
@@ -247,9 +363,9 @@ def render_pdf(document: Document, country_code: str) -> bytes:
         buf,
         pagesize=size,
         leftMargin=margin,
-        rightMargin=margin,
+        rightMargin=margin + TITLE_BLOCK_WIDTH + 4 * mm,
         topMargin=margin + 6 * mm,
-        bottomMargin=margin + TITLE_BLOCK_HEIGHT + 4 * mm,
+        bottomMargin=margin + 6 * mm,
         title=pdf_text(f"{tb.document_number} {tb.document_title}"),
         author=pdf_text(tb.organization_name),
         creator="Azra SolarOps document engine",
@@ -264,16 +380,17 @@ def render_pdf(document: Document, country_code: str) -> bytes:
         w, h = size
         canvas.setFillColor(colors.HexColor("#B91C1C"))
         canvas.setFont("Helvetica-Bold", 8)
-        canvas.drawCentredString(w / 2, h - margin - 2 * mm, DRAFT_STAMP)
+        body_right = w - margin - TITLE_BLOCK_WIDTH - 4 * mm
+        canvas.drawCentredString((margin + body_right) / 2, h - margin - 2 * mm, DRAFT_STAMP)
         canvas.setFillColor(colors.black)
         canvas.setFont("Helvetica", 6.5)
         canvas.drawRightString(
-            w - margin,
-            margin + TITLE_BLOCK_HEIGHT + 1.5 * mm,
+            body_right,
+            margin + 1.5 * mm,
             pdf_text(f"{tb.document_number} Rev {tb.revision_code} - page {d.page}"),
         )
-        canvas.drawString(margin, margin + TITLE_BLOCK_HEIGHT + 1.5 * mm, FOOTER_NOTE)
-        _draw_title_block(canvas, tb, w, margin)
+        canvas.drawString(margin, margin + 1.5 * mm, FOOTER_NOTE)
+        _draw_title_block(canvas, tb, size, margin, d.page, logo)
         canvas.restoreState()
 
     doc.addPageTemplates([PageTemplate(id="page", frames=[frame], onPage=decorate)])

@@ -131,6 +131,12 @@ class PackageInput(BaseModel):
     # Modules a complete package reports on: (module_key, title).
     expected_modules: list[tuple[str, str]]
     currency: str = ""
+    # Title block (Sprint 8): client, coordinates and the organisation logo used. The logo is
+    # referenced by file id and SHA-256 so the renderer draws exactly the image snapshotted.
+    client_name: str = ""
+    location: str = ""
+    logo_file_id: str = ""
+    logo_sha256: str = ""
 
 
 def _dash(value: object | None) -> str:
@@ -162,6 +168,8 @@ def _title_block(inp: PackageInput, title: str, number: str) -> TitleBlock:
         project_number=inp.project_number,
         project_name=inp.project_name,
         site_address=inp.site_address or "Site address not recorded",
+        client_name=inp.client_name or "Client not recorded",
+        location=inp.location,
         document_title=title,
         document_number=number,
         revision_code=inp.revision_code,

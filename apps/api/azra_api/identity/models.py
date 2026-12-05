@@ -62,6 +62,10 @@ class Organization(UUIDPrimaryKey, Timestamps, Base):
     terms_accepted_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
     )
+    # Branding for generated title blocks (blueprint 20.1). Organisation-level file.
+    logo_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("files.id", ondelete="RESTRICT", use_alter=True)
+    )
 
 
 class User(UUIDPrimaryKey, Timestamps, Base):

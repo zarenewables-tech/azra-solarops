@@ -51,3 +51,15 @@ requests (part 2) and issued packages with version compare (part 3) follow.
 - Your own QA checklist wording and procedure (the baseline only names the blueprint
   categories).
 - Whether a one-engineer organisation may ever self-approve (currently never).
+
+# Logo and title block (owner's template)
+
+Design: ADR 0012. Azra supplied its logo and a module layout drawing. Admins now upload the
+organisation logo in settings; every generated PDF page has a right-hand title block following
+that drawing (consultancy with logo, client, project, location, sheet title, drawing number,
+revision table, A to D issue purposes left unticked, scale, sheet number). The logo is
+snapshotted by SHA-256 so a package keeps the logo it was made with. Migration
+`20261205_0011_organization_logo.py` (revision `7d3e5a9b2c41`).
+
+The two Azra rule administrators are recorded in the project's onboarding note (outside the
+repository, as it holds contact details); they are granted at the pilot deployment.

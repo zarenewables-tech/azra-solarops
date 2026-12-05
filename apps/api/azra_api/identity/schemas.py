@@ -71,6 +71,7 @@ class OrganizationOut(BaseModel):
     default_currency: str
     timezone: str
     default_unit_system: UnitSystem
+    logo_file_id: uuid.UUID | None = None
 
 
 class MembershipSummary(BaseModel):

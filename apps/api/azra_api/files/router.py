@@ -176,6 +176,11 @@ def upload_file(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Generated documents are created by the document engine, not uploaded.",
         )
+    if category == FileCategory.ORGANIZATION_LOGO:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Set the organisation logo in organisation settings.",
+        )
     project = projects.get_project_or_404(db, ctx.organization.id, project_id)
 
     previous: StoredFile | None = None

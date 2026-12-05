@@ -380,3 +380,20 @@ def test_boq_uses_structured_quantities_only() -> None:
     assert any("C5: route length not entered" in n for n in notices)
     assert any("Conductor count" in n for n in notices)
     assert not any(r[0] in {"mounting", "rail", "tray"} for r in rows)
+
+
+def test_title_block_with_logo_and_client_is_reproducible() -> None:
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGBA", (120, 90), (30, 58, 138, 255)).save(buf, format="PNG")
+    inp = package(client_name="SYNTHETIC Client", location="1.000000, 2.000000")
+    doc = build_package(inp)[0]
+    assert doc.title_block.client_name == "SYNTHETIC Client"
+    assert doc.title_block.checked_by == ""
+    assert doc.title_block.approved_by == ""
+    with_logo = render_pdf(doc, "IN", buf.getvalue())
+    assert with_logo == render_pdf(doc, "IN", buf.getvalue())
+    assert with_logo != render_pdf(doc, "IN")
+    # A project without a client says so rather than leaving the box empty.
+    assert build_package(package())[0].title_block.client_name == "Client not recorded"

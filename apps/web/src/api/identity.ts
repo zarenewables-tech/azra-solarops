@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiRequest, apiUrl } from "./client";
 
 /** Mirrors apps/api/azra_api/identity/schemas.py. */
 export type Role =
@@ -55,6 +55,7 @@ export interface Organization {
   default_currency: string;
   timezone: string;
   default_unit_system: "metric" | "imperial";
+  logo_file_id?: string | null;
 }
 
 export interface MembershipSummary {
@@ -164,6 +165,14 @@ export const identityApi = {
 
   updateOrganization: (orgId: string, body: OrganizationUpdate) =>
     apiPatch<Organization>(org(orgId), body),
+  setLogo: async (orgId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return (await apiRequest<Organization>("POST", `${org(orgId)}/logo`, form)).data;
+  },
+  removeLogo: async (orgId: string) =>
+    (await apiRequest<Organization>("DELETE", `${org(orgId)}/logo`)).data,
+  logoUrl: (orgId: string, fileId: string) => apiUrl(`${org(orgId)}/logo?v=${fileId}`),
   roles: async (orgId: string) => (await apiGet<RoleInfo[]>(`${org(orgId)}/roles`)).data,
   members: async (orgId: string) => (await apiGet<Member[]>(`${org(orgId)}/members`)).data,
   updateMember: (
