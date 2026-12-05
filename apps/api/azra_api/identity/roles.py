@@ -63,6 +63,9 @@ class Permission(StrEnum):
     PORTAL_READ = "portal.read"
     PORTAL_COMMENT = "portal.comment"
     PORTAL_DECIDE = "portal.decide"
+    QUOTES_READ = "quotes.read"
+    QUOTES_MANAGE = "quotes.manage"
+    TAX_RATES_MANAGE = "tax_rates.manage"
 
 
 ROLE_LABELS: dict[Role, str] = {
@@ -190,6 +193,11 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
     # A client decision records the client's acceptance or change request; it is not a permit,
     # utility, DISCOM or authority approval.
     Permission.PORTAL_DECIDE: frozenset({Role.CLIENT_ADMIN}),
+    # Quotes and scope (APP-26): commercial, never an engineering approval (ADR 0016).
+    Permission.QUOTES_READ: _ADMINS | {Role.SALES_ESTIMATOR, Role.PROJECT_MANAGER},
+    Permission.QUOTES_MANAGE: _ADMINS | {Role.SALES_ESTIMATOR, Role.PROJECT_MANAGER},
+    # The organisation's own tax rates, entered from its accountant's confirmation.
+    Permission.TAX_RATES_MANAGE: _ADMINS,
 }
 
 

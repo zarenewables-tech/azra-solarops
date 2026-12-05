@@ -20,6 +20,7 @@ import {
   CommentList,
   SharedDocuments,
 } from "./clientReviewParts";
+import { PortalQuotes } from "./PortalQuotes";
 
 /** Client portal: the client's own projects with packages shared for their review (APP-25). */
 export function PortalPage() {
@@ -34,43 +35,46 @@ export function PortalPage() {
     return <Alert tone="info">The client portal is for client users.</Alert>;
   }
   return (
-    <Card title="Your projects">
-      <p className="mb-4 text-sm text-slate-600">
-        Documents {membership?.organization.display_name} has shared with you for review.
-      </p>
-      {projects.isPending ? (
-        <p className="text-slate-600">Loading projects…</p>
-      ) : projects.isError ? (
-        <Alert tone="error">{errorText(projects.error)}</Alert>
-      ) : projects.data.length === 0 ? (
-        <p className="text-sm text-slate-600">
-          No documents have been shared with you yet. You will get an email when documents are ready
-          for your review.
+    <>
+      <Card title="Your projects">
+        <p className="mb-4 text-sm text-slate-600">
+          Documents {membership?.organization.display_name} has shared with you for review.
         </p>
-      ) : (
-        <ul className="divide-y divide-slate-100">
-          {projects.data.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <div>
-                <Link to={`/portal/projects/${p.id}`} className="font-medium underline">
-                  {p.name}
-                </Link>
-                <p className="text-sm text-slate-600">
-                  {p.project_number}
-                  {p.location ? ` · ${p.location}` : ""} ·{" "}
-                  {p.country_code === "IN" ? "India" : "United States"}
-                </p>
-              </div>
-              {p.awaiting_decision ? (
-                <Badge tone="warning">Waiting for your decision</Badge>
-              ) : (
-                <Badge>Shared {new Date(p.latest_shared_at).toLocaleDateString()}</Badge>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+        {projects.isPending ? (
+          <p className="text-slate-600">Loading projects…</p>
+        ) : projects.isError ? (
+          <Alert tone="error">{errorText(projects.error)}</Alert>
+        ) : projects.data.length === 0 ? (
+          <p className="text-sm text-slate-600">
+            No documents have been shared with you yet. You will get an email when documents are
+            ready for your review.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {projects.data.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <div>
+                  <Link to={`/portal/projects/${p.id}`} className="font-medium underline">
+                    {p.name}
+                  </Link>
+                  <p className="text-sm text-slate-600">
+                    {p.project_number}
+                    {p.location ? ` · ${p.location}` : ""} ·{" "}
+                    {p.country_code === "IN" ? "India" : "United States"}
+                  </p>
+                </div>
+                {p.awaiting_decision ? (
+                  <Badge tone="warning">Waiting for your decision</Badge>
+                ) : (
+                  <Badge>Shared {new Date(p.latest_shared_at).toLocaleDateString()}</Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <PortalQuotes />
+    </>
   );
 }
 

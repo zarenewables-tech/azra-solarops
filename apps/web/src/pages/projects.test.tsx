@@ -105,6 +105,14 @@ describe("Project page", () => {
       ]),
     [`GET ${base}/projects/${PID}/files`]: () => json([]),
     [`GET ${base}/projects/${PID}/document-packages`]: () => json([]),
+    [`GET ${base}/projects/${PID}/quotes`]: () =>
+      json({
+        quotes: [],
+        tax_rates: [],
+        credit_balance: 0,
+        credits_per_project: null,
+        send_blockers: [],
+      }),
     [`GET ${base}/projects/${PID}/client-reviews`]: () =>
       json({
         client: null,

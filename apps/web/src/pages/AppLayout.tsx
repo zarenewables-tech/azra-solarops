@@ -123,6 +123,11 @@ export function AppLayout() {
                 Audit log
               </NavLink>
             ) : null}
+            {can("quotes.read") ? (
+              <NavLink to="/quotes" className={navClass}>
+                Quotes
+              </NavLink>
+            ) : null}
             {can("billing.read") ? (
               <NavLink to="/billing" className={navClass}>
                 Billing

@@ -3,12 +3,12 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 9 part 1 (plans, subscriptions and project credits) done; Sprint 8 complete.** Identity and teams, clients and project
+> **Status: Sprint 9 parts 1 and 2 (plans, project credits, quotes) done; Sprint 8 complete.** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
 > (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
 > review with checker and approving-engineer sign-off, the client review portal, issuing approved
-> packages and comparing package versions, and plans with a project-credit ledger work. No rule values are shipped. See
+> packages and comparing package versions, plans with a project-credit ledger, and quotes with client approval work. No rule values are shipped. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
@@ -269,6 +269,15 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
 - Owners and admins see **Billing**: plan, balance and every credit movement, with a check that
   the ledger adds up. Credits are used once when a project starts engineering and once for
   each revision marked outside the original scope. Design: ADR 0015.
+
+## Quotes (Sprint 9)
+
+- Each project has a **Quotes and scope** card: scope, deliverables, assumptions, exclusions,
+  fee lines with the organisation's own tax rates, validity and project credits needed. A sent
+  quote never changes; a change is a new revision. Clients approve or decline in the portal,
+  or the team records a purchase order or signed letter. A quote approval is commercial only.
+- The **Quotes** page lists every quote and holds the organisation's tax rates, each with its
+  source and dates; no rate is built in. Design: ADR 0016.
 
 ## Logo and title block
 

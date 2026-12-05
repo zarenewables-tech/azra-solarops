@@ -89,6 +89,7 @@ describe("Client portal", () => {
     });
     const calls = mockApi({
       "GET /api/v1/auth/me": () => json(makeMe("client_admin", "Client Admin")),
+      [`GET ${base}/portal/quotes`]: () => json([]),
       [`GET ${base}/portal/projects`]: () => json([portalProject()]),
       [`GET ${base}/portal/projects/${PID}`]: () => json(portalProject()),
       [`POST ${base}/portal/projects/${PID}/reviews/cr-1/decision`]: () => json(decided),
@@ -184,6 +185,7 @@ describe("Client portal", () => {
   it("shows an empty state before anything is shared", async () => {
     mockApi({
       "GET /api/v1/auth/me": () => json(makeMe("client_viewer", "Client Viewer")),
+      [`GET ${base}/portal/quotes`]: () => json([]),
       [`GET ${base}/portal/projects`]: () => json([]),
     });
     renderApp("/portal");
@@ -250,6 +252,14 @@ describe("Client review on the project page", () => {
       [`GET ${base}/projects/${PID}/activity`]: () => json([]),
       [`GET ${base}/projects/${PID}/files`]: () => json([]),
       [`GET ${base}/projects/${PID}/document-packages`]: () => json([]),
+      [`GET ${base}/projects/${PID}/quotes`]: () =>
+        json({
+          quotes: [],
+          tax_rates: [],
+          credit_balance: 0,
+          credits_per_project: null,
+          send_blockers: [],
+        }),
       [`GET ${base}/projects/${PID}/client-reviews`]: () => json(blocked),
       [`POST ${base}/projects/${PID}/client-reviews`]: () => json(shared, 201),
     });

@@ -277,7 +277,7 @@ def live_subscription(db: Session, org_id: uuid.UUID) -> Subscription | None:
     )
 
 
-def _charging_plan(db: Session, org_id: uuid.UUID) -> tuple[Subscription, Plan] | None:
+def charging_plan(db: Session, org_id: uuid.UUID) -> tuple[Subscription, Plan] | None:
     sub = live_subscription(db, org_id)
     if sub is None:
         return None
@@ -290,7 +290,7 @@ def charge_project(db: Session, project: Project, actor: User) -> CreditLedgerEn
 
     Returns the new charge, or None when nothing was charged now (no plan, a plan that charges
     nothing, or the project was already charged earlier)."""
-    found = _charging_plan(db, project.organization_id)
+    found = charging_plan(db, project.organization_id)
     if found is None or found[1].credits_per_project == 0:
         return None
     sub, plan = found
@@ -312,7 +312,7 @@ def charge_revision(
     db: Session, project: Project, rev: DesignRevision, actor: User
 ) -> CreditLedgerEntry | None:
     """Charge a new revision that is outside the original scope (None if nothing was charged)."""
-    found = _charging_plan(db, project.organization_id)
+    found = charging_plan(db, project.organization_id)
     if found is None or found[1].credits_per_revision == 0:
         return None
     sub, plan = found
