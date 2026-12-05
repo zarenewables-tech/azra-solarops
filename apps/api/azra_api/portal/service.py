@@ -362,7 +362,7 @@ def project_reviews(db: Session, project: Project) -> ProjectClientReviewsOut:
 # ---- Organisation actions ------------------------------------------------------------------
 
 
-def _notify_client_users(
+def notify_client_users(
     db: Session,
     mailer: Mailer,
     settings: Settings,
@@ -474,7 +474,7 @@ def share(
         ip=ip,
     )
     db.commit()
-    _notify_client_users(
+    notify_client_users(
         db,
         mailer,
         settings,

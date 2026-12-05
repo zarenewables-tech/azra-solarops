@@ -38,3 +38,31 @@ plans and making the ledger append-only. Upgrade → downgrade → upgrade check
 - Real plan names, prices, seats and credits per plan, for India and the US. Nothing is charged
   until Azra offers a plan and starts it for an organisation.
 - Whether listed prices include GST (India) or sales tax (US).
+
+# Part 2 — Quotes and client quote approval
+
+Design: ADR 0016. Status: **part 2 done in software.**
+
+## What works
+
+- **Quotes and scope** card on each project (owner, admin, sales/estimator, project manager):
+  draft a quote with scope, deliverables, assumptions, exclusions, fee lines, tax, project
+  credits needed and validity; send it, withdraw it, revise it, or record a client decision
+  received by purchase order or letter.
+- **Client portal**: client admins see quotes sent to their company and approve or decline
+  them with a confirmation statement; client viewers can read them.
+- **Quotes page**: every quote of the organisation, and the organisation's **tax rates** with
+  their source and dates. No tax rate is built in.
+- Sent quotes and tax rates can't be changed in the database; changes are new revisions or
+  new rates. Expired quotes can't be approved.
+
+## Migration
+
+`20261205_0015_tax_rates_and_quotes` — `tax_rates`, `quotes`, triggers freezing sent quotes
+and tax rates. Upgrade → downgrade → upgrade checked.
+
+## Needs Azra
+
+- Azra's GST rate(s) and their source, entered under Quotes → Tax rates; US sales-tax treatment
+  if Azra quotes US clients.
+- Confirmation that per-line rounding (half-up to 2 decimals) matches Azra's invoicing.

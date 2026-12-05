@@ -115,7 +115,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 - [x] Market-aware plan catalogue (prices as data with effective dates) (part 1, ADR 0015)
 - [x] Project-credit ledger, charged once and reconciled (part 1, ADR 0015)
-- [ ] Quotes and approval (part 2)
+- [x] Quotes and client approval; tax rates as dated data (part 2, ADR 0016)
 - [ ] India gateway and US provider adapters; webhook idempotency; invoice export
 
 **Done when:** credits are charged once, reconciled and visible to the organisation owner.

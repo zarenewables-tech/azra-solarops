@@ -15,6 +15,7 @@ import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordResetPage
 import { PortalPage, PortalProjectPage } from "./pages/PortalPages";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { QuotesPage } from "./pages/QuotesPage";
 import { JurisdictionProfilePage } from "./pages/JurisdictionProfilePage";
 import { RulePackPage } from "./pages/RulePackPage";
 import { RulesPage } from "./pages/RulesPage";
@@ -61,6 +62,7 @@ export function App() {
         <Route path="settings" element={<SettingsPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="billing" element={<BillingPage />} />
+        <Route path="quotes" element={<QuotesPage />} />
         <Route path="admin/billing" element={<BillingAdminPage />} />
       </Route>
       <Route path="*" element={<NotFound />} />

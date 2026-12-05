@@ -13,6 +13,7 @@ from azra_api.equipment import router as equipment
 from azra_api.files import router as files
 from azra_api.portal import router as portal
 from azra_api.projects import router as projects
+from azra_api.quotes import router as quotes
 from azra_api.reviews import router as reviews
 from azra_api.rules import router as rules
 
@@ -41,3 +42,7 @@ router.include_router(rules.admin_router)
 router.include_router(billing.plans_router)
 router.include_router(billing.org_router)
 router.include_router(billing.admin_router)
+router.include_router(quotes.tax_router)
+router.include_router(quotes.org_router)
+router.include_router(quotes.project_router)
+router.include_router(quotes.portal_router)
