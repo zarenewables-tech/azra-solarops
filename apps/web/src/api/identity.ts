@@ -40,6 +40,7 @@ export type Permission =
   | "calculations.run"
   | "documents.read"
   | "documents.generate"
+  | "documents.issue"
   | "qa.read"
   | "qa.templates_manage"
   | "review.submit"

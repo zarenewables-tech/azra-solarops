@@ -8,4 +8,4 @@ Pure Python: no FastAPI or SQLAlchemy. Never computes engineering values, never 
 engineer's name, seal or signature, and never labels PDF or DXF output as DWG.
 """
 
-DOCUMENT_ENGINE_VERSION = "1.0.0"
+DOCUMENT_ENGINE_VERSION = "1.1.0"

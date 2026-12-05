@@ -50,6 +50,7 @@ class Permission(StrEnum):
     CALCULATIONS_RUN = "calculations.run"
     DOCUMENTS_READ = "documents.read"
     DOCUMENTS_GENERATE = "documents.generate"
+    DOCUMENTS_ISSUE = "documents.issue"
     QA_READ = "qa.read"
     QA_TEMPLATES_MANAGE = "qa.templates_manage"
     REVIEW_SUBMIT = "review.submit"
@@ -161,6 +162,9 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
         Role.QA_CHECKER,
         Role.APPROVING_ENGINEER,
     },
+    # Issuing an approved package (blueprint 7.3 "approver authorises issue"): approving
+    # engineers only. It is never a permit, interconnection or authority approval.
+    Permission.DOCUMENTS_ISSUE: frozenset({Role.APPROVING_ENGINEER}),
     Permission.QA_READ: INTERNAL_ROLES,
     Permission.QA_TEMPLATES_MANAGE: _ADMINS,
     # Submitting asks for a review; it approves nothing.

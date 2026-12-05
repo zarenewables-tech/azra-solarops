@@ -104,6 +104,7 @@ describe("Project page", () => {
         },
       ]),
     [`GET ${base}/projects/${PID}/files`]: () => json([]),
+    [`GET ${base}/projects/${PID}/document-packages`]: () => json([]),
     [`GET ${base}/projects/${PID}/client-reviews`]: () =>
       json({
         client: null,
@@ -175,6 +176,64 @@ describe("Project page", () => {
     await userEvent.selectOptions(select, "ready_for_engineering");
     await userEvent.click(screen.getByRole("button", { name: "Update status" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Missing: Client selected.");
+  });
+
+  it("compares two package versions", async () => {
+    // SYNTHETIC TEST FIXTURE — not design data.
+    const pkg = (n: number, kind: "draft" | "issue") => ({
+      id: `pkg-${String(n)}`,
+      package_number: n,
+      design_revision_id: "r-0",
+      revision_code: "R0",
+      status: "ready",
+      package_kind: kind,
+      issue_purpose: kind === "issue" ? "B" : null,
+      issue_purpose_label: kind === "issue" ? "Issued for approval" : null,
+      issued_by: null,
+      source_package_number: kind === "issue" ? 1 : null,
+      document_count: 7,
+      notices: [],
+      generated_by: null,
+      created_at: "2026-12-05T00:00:00Z",
+      generated_at: "2026-12-05T00:00:05Z",
+      failure_message: null,
+      job: null,
+    });
+    const calls = mockApi({
+      ...routes(makeProject()),
+      [`GET ${base}/projects/${PID}/document-packages`]: () =>
+        json([pkg(2, "issue"), pkg(1, "draft")]),
+      [`GET ${base}/projects/${PID}/document-packages/compare`]: () =>
+        json({
+          base: pkg(1, "draft"),
+          other: pkg(2, "issue"),
+          same_content: false,
+          changes: [
+            {
+              section: "Strings",
+              item: "INV-1 MPPT 1",
+              field: "modules per string",
+              before: "12",
+              after: "10",
+            },
+          ],
+          truncated: false,
+          documents_added: [],
+          documents_removed: [],
+          notices_added: ["A new synthetic notice."],
+          notices_removed: [],
+        }),
+    });
+    renderApp(`/projects/${PID}`);
+    expect(await screen.findByText("modules per string")).toBeInTheDocument();
+    expect(screen.getByText("1 change(s)")).toBeInTheDocument();
+    expect(screen.getByText("A new synthetic notice.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Earlier package")).toHaveDisplayValue("Draft package 1 · Rev R0");
+    expect(screen.getByLabelText("Compare with")).toHaveDisplayValue(
+      "Issued package 2 (Issued for approval) · Rev R0",
+    );
+    const compare = calls.find((c) => c.url.includes("/compare"));
+    expect(compare?.url).toContain("base=pkg-1&other=pkg-2");
   });
 
   it("shows US authority fields for a US project", async () => {

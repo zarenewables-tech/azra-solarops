@@ -36,6 +36,7 @@ import { errorText } from "../components/ui/errorText";
 import { CableRuns } from "./CableRuns";
 import { CalculationPanel, StringLayout } from "./CalculationPanel";
 import { DocumentPackages } from "./DocumentPackages";
+import { IssuePanel } from "./IssuePanel";
 import { ReviewPanel } from "./ReviewPanel";
 import { VerificationBadge } from "./EquipmentPage";
 
@@ -823,6 +824,9 @@ export function DesignPage() {
               ) : null}
               {can("qa.read") ? (
                 <ReviewPanel orgId={orgId} projectId={projectId} revision={revision.data} />
+              ) : null}
+              {can("documents.read") ? (
+                <IssuePanel orgId={orgId} projectId={projectId} revision={revision.data} />
               ) : null}
             </div>
           )}

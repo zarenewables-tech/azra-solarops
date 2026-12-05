@@ -249,6 +249,27 @@ export function PortalProjectPage() {
         </p>
       </div>
       <Alert tone="warning">{p.notice}</Alert>
+      {p.issued_packages.map((ip) => (
+        <section
+          key={ip.id}
+          className="space-y-3 rounded-lg border border-emerald-300 bg-white p-4"
+          aria-label={`Issued package ${String(ip.package_number)}`}
+        >
+          <h3 className="font-semibold">
+            Issued documents · Rev {ip.revision_code} · {ip.purpose}
+          </h3>
+          <p className="text-sm text-slate-600">
+            Issued by the design team&apos;s approving engineer on{" "}
+            {new Date(ip.issued_at).toLocaleDateString()}. These are the final documents of the
+            revision you reviewed. They are not a permit, interconnection, utility, DISCOM or
+            authority approval.
+          </p>
+          <SharedDocuments
+            documents={ip.documents}
+            fileUrl={(fileId) => portalApi.fileUrl(orgId, p.id, fileId)}
+          />
+        </section>
+      ))}
       {p.reviews.map((r) => (
         <PortalReview key={r.id} project={p} review={r} onChanged={onChanged} />
       ))}

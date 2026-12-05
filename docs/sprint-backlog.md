@@ -107,7 +107,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 - [x] QA checklist templates (blueprint 19.4); findings; sign-off with identity/role/revision (part 1, ADR 0011)
 - [x] Customer invite and secure portal; comments; revision requests (part 2, ADR 0013)
-- [ ] Immutable issued packages and version compare
+- [x] Immutable issued packages and version compare (part 3, ADR 0014)
 
 **Done when:** a client can review a package and request revision without email/file confusion.
 

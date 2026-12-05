@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { DocumentPackage, PackageSummary } from "../api/documents";
+import type { DocumentPackage, IssueState, PackageSummary } from "../api/documents";
 import type { Revision, RevisionSummary, RunDetail } from "../api/equipment";
 import type { Review, ReviewState } from "../api/reviews";
 import { makeProject, PID, UNVERIFIED } from "../test/projectFixture";
@@ -362,8 +362,14 @@ describe("Draft document package", () => {
   const summary: PackageSummary = {
     id: "pkg-1",
     package_number: 1,
+    design_revision_id: "rev-1",
     revision_code: "R0",
     status: "ready",
+    package_kind: "draft",
+    issue_purpose: null,
+    issue_purpose_label: null,
+    issued_by: null,
+    source_package_number: null,
     document_count: 2,
     notices: [
       UNVERIFIED,
@@ -467,7 +473,7 @@ describe("Draft document package", () => {
     expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/document-packages"))).toBe(
       true,
     );
-    const card = screen.getByRole("heading", { name: "Draft document package" }).closest("section");
+    const card = screen.getByRole("heading", { name: "Document packages" }).closest("section");
     if (!card) throw new Error("no card");
     const scope = within(card);
     expect(scope.getByText("Before relying on this package")).toBeInTheDocument();
@@ -707,5 +713,147 @@ describe("Internal QA review", () => {
       confirm: true,
     });
     expect(card().getByText(/check/, { selector: "li" })).toHaveTextContent("Asha Rao");
+  });
+});
+
+describe("Issue an approved revision", () => {
+  // SYNTHETIC TEST FIXTURE — not design data. Names are synthetic test users.
+  const statements = {
+    A: "I issue revision R0 for the purpose A - Issued for information. Not a permit.",
+    B: "I issue revision R0 for the purpose B - Issued for approval. Not a permit.",
+    C: "I issue revision R0 for the purpose C - Issued for construction. Not a permit.",
+    D: "I issue revision R0 for the purpose D - As built. Not a permit.",
+  };
+  const approvedState: IssueState = {
+    revision_id: "r-0",
+    revision_code: "R0",
+    revision_status: "approved",
+    issued_at: null,
+    purposes: {
+      A: "Issued for information",
+      B: "Issued for approval",
+      C: "Issued for construction",
+      D: "As built",
+    },
+    approved_package_number: 1,
+    approved_by: "Ravi Approver",
+    checked_by: "Chitra Checker",
+    statements,
+    blockers: [],
+    warnings: [UNVERIFIED],
+    issue_packages: [],
+    can_retry: false,
+  };
+  const issuedPackage: PackageSummary = {
+    id: "pkg-2",
+    package_number: 2,
+    design_revision_id: "r-0",
+    revision_code: "R0",
+    status: "ready",
+    package_kind: "issue",
+    issue_purpose: "B",
+    issue_purpose_label: "Issued for approval",
+    issued_by: { id: "u-5", full_name: "Ravi Approver" },
+    source_package_number: 1,
+    document_count: 7,
+    notices: [UNVERIFIED],
+    generated_by: { id: "u-5", full_name: "Ravi Approver" },
+    created_at: "2026-12-05T00:00:00Z",
+    generated_at: "2026-12-05T00:00:05Z",
+    failure_message: null,
+    job: null,
+  };
+
+  function routes(role: "approving_engineer" | "org_owner", extra = {}) {
+    const r0 = makeRevision({ status: "approved", editable: false });
+    const me =
+      role === "approving_engineer" ? makeMe(role, "Approving Engineer") : makeMe(role, "Owner");
+    return {
+      "GET /api/v1/auth/me": () => json(me),
+      [`GET ${proj}`]: () => json(makeProject()),
+      [`GET ${revs}`]: () => json([summaryOf(r0)]),
+      [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
+      [`GET ${revs}/r-0/review`]: () =>
+        json({
+          revision_id: "r-0",
+          revision_code: "R0",
+          revision_status: "approved",
+          approved_by: null,
+          approved_at: null,
+          reviews: [],
+          findings: [],
+          open_findings: 0,
+          submit_blockers: ["Revision R0 is approved."],
+          check_blockers: [],
+          approval_blockers: [],
+          check_statement: "",
+          approval_statement: "",
+        }),
+      [`GET ${revs}/r-0/issue`]: () => json(approvedState),
+      [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
+      [`GET /api/v1/organizations/${ORG_ID}/members`]: () => json([]),
+      ...extra,
+    };
+  }
+
+  function card() {
+    const c = screen.getByRole("heading", { name: "Issue" }).closest("section");
+    if (!c) throw new Error("no card");
+    return within(c);
+  }
+
+  it("lets the approving engineer choose a purpose, confirm and issue", async () => {
+    const calls = mockApi(
+      routes("approving_engineer", {
+        [`POST ${revs}/r-0/issue`]: () =>
+          json(
+            {
+              ...approvedState,
+              revision_status: "issued",
+              issued_at: "2026-12-05T00:00:00Z",
+              blockers: ["Revision R0 is already issued."],
+              issue_packages: [issuedPackage],
+            },
+            202,
+          ),
+      }),
+    );
+    renderApp(`/projects/${PID}/design`);
+    expect(await screen.findByText(/checked by Chitra Checker/)).toBeInTheDocument();
+    expect(card().getByText(UNVERIFIED)).toBeInTheDocument();
+    const button = card().getByRole("button", { name: "Issue revision R0" });
+    expect(button).toBeDisabled();
+    await userEvent.click(card().getByRole("radio", { name: "B - Issued for approval" }));
+    expect(button).toBeDisabled(); // the statement is not confirmed yet
+    await userEvent.click(card().getByRole("checkbox", { name: statements.B }));
+    await userEvent.click(button);
+    expect(await card().findByText("Issued package 2 (Issued for approval)")).toBeInTheDocument();
+    const post = calls.find((c) => c.method === "POST" && c.url.endsWith("/issue"));
+    expect(post?.body).toEqual({ purpose: "B", note: "", confirm: true });
+    expect(card().queryByRole("button", { name: /Issue revision/ })).not.toBeInTheDocument();
+  });
+
+  it("shows blockers and keeps the form from other roles", async () => {
+    mockApi(
+      routes("org_owner", {
+        [`GET ${revs}/r-0/issue`]: () =>
+          json({
+            ...approvedState,
+            blockers: ["The client is still reviewing this revision. Wait for their decision."],
+          }),
+      }),
+    );
+    renderApp(`/projects/${PID}/design`);
+    expect(await screen.findByText(/client is still reviewing/)).toBeInTheDocument();
+    expect(card().queryByRole("button", { name: /Issue revision/ })).not.toBeInTheDocument();
+  });
+
+  it("tells other roles only an approving engineer can issue", async () => {
+    mockApi(routes("org_owner"));
+    renderApp(`/projects/${PID}/design`);
+    expect(await screen.findByText("Only an approving engineer can issue.")).toBeInTheDocument();
+    expect(card().queryByRole("radio")).not.toBeInTheDocument();
   });
 });

@@ -42,6 +42,7 @@ from azra_api.projects.service import (
     get_authority,
 )
 from azra_api.rules import service as rules
+from document_engine.model import ISSUE_PURPOSES
 from document_engine.package import (
     CableItem,
     EquipmentItem,
@@ -350,7 +351,10 @@ def snapshot_sha256(snapshot: dict[str, Any]) -> str:
 
 # Snapshot keys that describe the request rather than the design. Two snapshots with the same
 # content fingerprint show the same design, project identity, jurisdiction, rule pack and runs.
-_REQUEST_KEYS = frozenset({"package_number", "generated_by", "issue_date", "revision_status"})
+# ``issue`` is set only on an issued package, which re-renders an approved draft unchanged.
+_REQUEST_KEYS = frozenset(
+    {"package_number", "generated_by", "issue_date", "revision_status", "issue"}
+)
 
 
 def content_sha256(snapshot: dict[str, Any]) -> str:
@@ -394,11 +398,26 @@ def package_summary(
         .select_from(GeneratedDocument)
         .where(GeneratedDocument.package_id == package.id)
     )
+    source_number = (
+        db.scalar(
+            select(DocumentPackage.package_number).where(
+                DocumentPackage.id == package.source_package_id
+            )
+        )
+        if package.source_package_id
+        else None
+    )
     return PackageSummary(
         id=package.id,
         package_number=package.package_number,
+        design_revision_id=package.design_revision_id,
         revision_code=package.revision_code,
         status=package.status,
+        package_kind=package.package_kind,
+        issue_purpose=package.issue_purpose,
+        issue_purpose_label=ISSUE_PURPOSES.get(package.issue_purpose or ""),
+        issued_by=people.get(package.issued_by) if package.issued_by else None,
+        source_package_number=source_number,
         document_count=count or 0,
         notices=list(package.notices),
         generated_by=people.get(package.created_by) if package.created_by else None,
@@ -420,17 +439,35 @@ def list_packages(db: Session, rev: DesignRevision) -> list[PackageSummary]:
             .order_by(DocumentPackage.package_number.desc())
         )
     )
-    people = _people(db, {p.created_by for p in packages})
+    people = _people(db, {p.created_by for p in packages} | {p.issued_by for p in packages})
+    return [package_summary(db, p, people) for p in packages]
+
+
+def project_packages(db: Session, project: Project) -> list[PackageSummary]:
+    """Every package of the project, newest first, for choosing two to compare."""
+    packages = list(
+        db.scalars(
+            select(DocumentPackage)
+            .where(
+                DocumentPackage.project_id == project.id,
+                DocumentPackage.organization_id == project.organization_id,
+            )
+            .order_by(DocumentPackage.package_number.desc())
+        )
+    )
+    people = _people(db, {p.created_by for p in packages} | {p.issued_by for p in packages})
     return [package_summary(db, p, people) for p in packages]
 
 
 def package_detail(db: Session, package: DocumentPackage) -> PackageOut:
-    people = _people(db, {package.created_by})
-    docs = db.scalars(
-        select(GeneratedDocument)
-        .where(GeneratedDocument.package_id == package.id)
-        .order_by(GeneratedDocument.sort_order)
+    docs = list(
+        db.scalars(
+            select(GeneratedDocument)
+            .where(GeneratedDocument.package_id == package.id)
+            .order_by(GeneratedDocument.sort_order)
+        )
     )
+    people = _people(db, {package.created_by, package.issued_by} | {d.approved_by for d in docs})
     return PackageOut(
         **package_summary(db, package, people).model_dump(),
         input_sha256=package.input_sha256,
@@ -451,7 +488,7 @@ def package_detail(db: Session, package: DocumentPackage) -> PackageOut:
                 dxf_file_id=d.dxf_file_id,
                 svg_file_id=d.svg_file_id,
                 sha256=d.sha256,
-                approved_by=None,
+                approved_by=people.get(d.approved_by) if d.approved_by else None,
                 approved_at=d.approved_at,
             )
             for d in docs

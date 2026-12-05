@@ -5,6 +5,7 @@ import type { Revision } from "../api/equipment";
 import {
   PACKAGE_STATUS_LABELS,
   documentsApi,
+  packageName,
   packageTone,
   type DocumentPackage,
   type PackageSummary,
@@ -48,6 +49,7 @@ function PackageDetail({
   });
   const pkg: DocumentPackage | undefined = detail.data;
   const sld = pkg?.documents.find((d) => d.document_type === "single_line_diagram");
+  const issued = summary.package_kind === "issue";
   const now = useNow(summary.status === "generating");
   const waiting =
     summary.status === "generating" &&
@@ -57,11 +59,17 @@ function PackageDetail({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-semibold">
-          Draft package {summary.package_number} · Rev {summary.revision_code}
+          {packageName(summary)} · Rev {summary.revision_code}
         </span>
-        <Badge tone={packageTone(summary.status)}>{PACKAGE_STATUS_LABELS[summary.status]}</Badge>
+        {issued && summary.status === "ready" ? (
+          <Badge tone="success">Issued</Badge>
+        ) : (
+          <Badge tone={packageTone(summary.status)}>{PACKAGE_STATUS_LABELS[summary.status]}</Badge>
+        )}
         <span className="text-slate-500">
-          Requested by {summary.generated_by?.full_name ?? "unknown"} on{" "}
+          {issued
+            ? `Issued by ${summary.issued_by?.full_name ?? "unknown"} from draft package ${String(summary.source_package_number ?? "?")} on `
+            : `Requested by ${summary.generated_by?.full_name ?? "unknown"} on `}
           {new Date(summary.created_at).toLocaleString()}
         </span>
       </div>
@@ -74,8 +82,10 @@ function PackageDetail({
       ) : null}
       {summary.status === "failed" ? (
         <Alert tone="error">
-          {summary.failure_message ?? "The documents could not be generated."} Nothing was issued.
-          You can generate a new package.
+          {summary.failure_message ?? "The documents could not be generated."}{" "}
+          {issued
+            ? "The revision stays issued; an approving engineer can render the issued package again below."
+            : "Nothing was issued. You can generate a new package."}
         </Alert>
       ) : null}
       {summary.notices.length > 0 ? (
@@ -108,7 +118,13 @@ function PackageDetail({
                   <td className="py-2 pr-4 font-mono text-xs">{d.document_number}</td>
                   <td className="py-2 pr-4">{d.revision_code}</td>
                   <td className="py-2 pr-4">
-                    <Badge tone="warning">Draft · not approved</Badge>
+                    {d.issue_status === "issued" ? (
+                      <Badge tone="success">
+                        Issued{d.approved_by ? ` · approved by ${d.approved_by.full_name}` : ""}
+                      </Badge>
+                    ) : (
+                      <Badge tone="warning">Draft · not approved</Badge>
+                    )}
                   </td>
                   <td className="space-x-3 py-2">
                     <a
@@ -197,12 +213,13 @@ export function DocumentPackages({
   });
   const list = packages.data ?? [];
   const current = list.find((p) => p.id === selected) ?? list[0];
+  const final = revision.status === "issued" || revision.status === "superseded";
 
   return (
     <Card
-      title="Draft document package"
+      title="Document packages"
       actions={
-        can("documents.generate") ? (
+        can("documents.generate") && !final ? (
           <Button
             busy={generate.isPending}
             onClick={() => {
@@ -220,6 +237,12 @@ export function DocumentPackages({
         this revision exactly as it is now. Every page is marked as a draft. Checked-by and
         approved-by stay blank: generating a package never approves or issues anything.
       </p>
+      {revision.status === "issued" ? (
+        <Alert tone="info">
+          Revision {revision.revision_code} is issued, so no new draft packages are made for it.
+          Start a new revision for any change.
+        </Alert>
+      ) : null}
       {generate.isError ? <Alert tone="error">{errorText(generate.error)}</Alert> : null}
       {packages.isPending ? <p className="text-sm text-slate-600">Loading packages…</p> : null}
       {packages.isError ? <Alert tone="error">{errorText(packages.error)}</Alert> : null}
@@ -236,7 +259,7 @@ export function DocumentPackages({
                 setSelected(p.id);
               }}
             >
-              Package {p.package_number}
+              {p.package_kind === "issue" ? "Issued package" : "Package"} {p.package_number}
             </Button>
           ))}
         </div>
