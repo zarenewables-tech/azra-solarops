@@ -23,7 +23,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import aliased
 
-from azra_api.api.deps import MailerDep
+from azra_api.api.deps import MailerDep, RateLimiterDep
 from azra_api.audit import service as audit
 from azra_api.audit.models import AuditLog
 from azra_api.core.clock import utcnow
@@ -98,9 +98,12 @@ def set_logo(
     db: DbSession,
     settings: AppSettings,
     storage: StorageDep,
+    limiter: RateLimiterDep,
     file: Annotated[UploadFile, File()],
 ) -> OrganizationOut:
     """Upload the organisation logo used in generated title blocks (PNG or JPEG)."""
+    # Same per-user limit as project uploads: every logo version is kept.
+    limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
     inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
     png = normalise_logo(inspected.source.read())
     org = ctx.organization

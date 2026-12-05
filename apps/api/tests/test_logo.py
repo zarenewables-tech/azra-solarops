@@ -24,6 +24,17 @@ def png(size: tuple[int, int] = (1200, 900)) -> bytes:
     return out.getvalue()
 
 
+def test_logo_uploads_are_rate_limited(
+    harness_factory: Callable[[Settings], ApiHarness], api_settings: Settings
+) -> None:
+    h = harness_factory(api_settings.model_copy(update={"rate_limit_upload_per_hour": 2}))
+    owner, me = h.signup("owner@logo-limit.example.com", "Limit")
+    org = f"/api/v1/organizations/{me['memberships'][0]['organization']['id']}"
+    assert owner.upload(f"{org}/logo", "a.png", png((32, 32))).status_code == 200
+    assert owner.upload(f"{org}/logo", "b.png", png((32, 32))).status_code == 200
+    assert owner.upload(f"{org}/logo", "c.png", png((32, 32))).status_code == 429
+
+
 @pytest.fixture
 def inline(harness_factory: Callable[[Settings], ApiHarness], api_settings: Settings) -> ApiHarness:
     return harness_factory(api_settings.model_copy(update={"job_backend": "inline"}))
