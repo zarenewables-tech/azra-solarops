@@ -5,16 +5,6 @@ import { useAuth } from "../auth/authState";
 import { Alert, Button, Card } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
 
-const EVENT_LABELS: Record<string, string> = {
-  "organization.created": "Organisation created",
-  "organization.updated": "Organisation settings changed",
-  "member.invited": "Person invited",
-  "member.invitation_revoked": "Invitation revoked",
-  "member.joined": "Person joined",
-  "member.updated": "Member role or status changed",
-  "member.removed": "Member removed",
-};
-
 export function AuditPage() {
   const { membership } = useAuth();
   const orgId = membership?.organization.id ?? "";
@@ -58,10 +48,23 @@ export function AuditPage() {
                     <td className="py-2 pr-4 whitespace-nowrap">
                       {new Date(e.created_at).toLocaleString()}
                     </td>
-                    <td className="py-2 pr-4">{EVENT_LABELS[e.event_type] ?? e.event_type}</td>
-                    <td className="py-2 pr-4">{e.actor_email ?? "System"}</td>
-                    <td className="py-2 font-mono text-xs break-all text-slate-600">
-                      {Object.keys(e.details).length ? JSON.stringify(e.details) : "—"}
+                    <td className="py-2 pr-4">{e.summary || e.event_type}</td>
+                    <td className="py-2 pr-4">
+                      {e.actor_name ?? e.actor_email ?? "System"}
+                      {e.actor_name && e.actor_email ? (
+                        <div className="text-xs text-slate-500">{e.actor_email}</div>
+                      ) : null}
+                    </td>
+                    <td className="py-2 text-slate-600">
+                      {e.detail_lines?.length ? (
+                        <ul className="space-y-0.5">
+                          {e.detail_lines.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                   </tr>
                 ))}

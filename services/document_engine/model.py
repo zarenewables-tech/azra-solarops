@@ -93,6 +93,18 @@ class Table(BaseModel):
 # ---- drawing geometry (millimetres), shared by the SVG, PDF and DXF outputs ----------------
 
 BOX_W, BOX_H = 62.0, 22.0
+# Approximate Helvetica advance per character at the drawing's two text sizes (mm).
+BOX_TEXT_CHAR_W = 1.65  # 3 mm box text
+LABEL_CHAR_W = 1.45  # 2.6 mm wire labels
+LABEL_H = 3.2
+
+
+def fit_text(text: str, width_mm: float, char_w: float) -> str:
+    """Shorten text so it fits the width, ending in "..." when cut."""
+    limit = max(int(width_mm / char_w), 4)
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
+
+
 LAYERS = {
     "array": "PV_ARRAY",
     "inverter": "INVERTER",
@@ -123,6 +135,10 @@ class Wire(BaseModel):
     kind: str  # "dc" or "ac"
     points: list[tuple[float, float]]
     label: str
+    # Centre of the label's baseline, chosen by the layout so labels never overlap each other
+    # or a box. Every output draws the label here.
+    label_x: float = 0.0
+    label_y: float = 0.0
 
     @property
     def layer(self) -> str:

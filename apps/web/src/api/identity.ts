@@ -130,6 +130,10 @@ export interface AuditEvent {
   event_type: string;
   actor_user_id: string | null;
   actor_email: string | null;
+  actor_name?: string | null;
+  /** Plain-language wording from the API. */
+  summary?: string;
+  detail_lines?: string[];
   target_type: string | null;
   target_id: string | null;
   details: Record<string, unknown>;

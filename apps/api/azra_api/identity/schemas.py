@@ -163,6 +163,10 @@ class AuditLogOut(BaseModel):
     event_type: str
     actor_user_id: uuid.UUID | None
     actor_email: str | None = None
+    actor_name: str | None = None
+    # Plain-language wording of the record (azra_api.audit.describe).
+    summary: str = ""
+    detail_lines: list[str] = []
     target_type: str | None
     target_id: uuid.UUID | None
     details: dict[str, object]

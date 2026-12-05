@@ -75,3 +75,17 @@ def test_numbers_refuse_float_and_round_deterministically() -> None:
     assert ceil_int(Decimal(8)) == 8
     assert plain(Decimal("1E+1")) == "10"
     assert plain(Decimal("43.600")) == "43.6"
+
+
+def test_plain_decimal_drops_storage_padding_only() -> None:
+    from decimal import Decimal
+
+    from azra_api.core.decimals import plain_decimal
+
+    # SYNTHETIC TEST FIXTURE — not design data
+    assert plain_decimal(Decimal("415.000")) == "415"
+    assert plain_decimal(Decimal("18.520400")) == "18.5204"
+    assert plain_decimal(Decimal("1000.000")) == "1000"
+    assert plain_decimal(Decimal("0.000")) == "0"
+    assert plain_decimal(Decimal("-5.500")) == "-5.5"
+    assert plain_decimal(Decimal("0.0001")) == "0.0001"

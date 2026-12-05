@@ -59,11 +59,10 @@ def render_dxf(document: Document) -> bytes:
 
     for w in drawing.wires:
         msp.add_lwpolyline([(x, h - y) for x, y in w.points], dxfattribs={"layer": w.layer})
-        (x0, y0), (x1, y1) = w.points[-2], w.points[-1]
         text(
             w.label,
-            (x0 + x1) / 2,
-            h - ((y0 + y1) / 2 - 1.0),
+            w.label_x,
+            h - w.label_y,
             2.2,
             w.layer,
             TextEntityAlignment.BOTTOM_CENTER,
@@ -76,7 +75,7 @@ def render_dxf(document: Document) -> bytes:
             dxfattribs={"layer": b.layer},
         )
         for n, line in enumerate(b.lines[:4]):
-            text(line[:40], x + 2, h - (b.y + 5 + n * 4.5), 2.5)
+            text(line, x + 2, h - (b.y + 5 + n * 4.5), 2.5)
     tb = document.title_block
     title = [
         f"{tb.document_number} Rev {tb.revision_code} - {tb.document_title}",

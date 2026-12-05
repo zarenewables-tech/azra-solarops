@@ -16,6 +16,7 @@ from azra_api.cables.models import CableRun, CableTable, CableTableRow
 from azra_api.calculations import service as calculations
 from azra_api.calculations.models import CalculationResult, CalculationRun, ResultKind, RunStatus
 from azra_api.clients.models import Client
+from azra_api.core.decimals import plain_decimal
 from azra_api.design.models import DesignRevision, ProjectEquipmentSnapshot, PvString
 from azra_api.documents.models import (
     BackgroundJob,
@@ -232,7 +233,7 @@ def gather(db: Session, project: Project, rev: DesignRevision, actor: User) -> P
         row = rows.get(c.cable_table_row_id) if c.cable_table_row_id else None
         if table is None or row is None:
             return ""
-        return f"{row.size_label} ({row.area_mm2} mm²), {table.name}"
+        return f"{row.size_label} ({plain_decimal(row.area_mm2)} mm²), {table.name}"
 
     runs = _latest_runs(db, rev)
     people = _people(db, {r.created_by for r in runs})
@@ -262,7 +263,7 @@ def gather(db: Session, project: Project, rev: DesignRevision, actor: User) -> P
     if logo is not None and logo.organization_id != project.organization_id:
         logo = None
     location = (
-        f"{project.latitude}, {project.longitude}"
+        f"{plain_decimal(project.latitude)}, {plain_decimal(project.longitude)}"
         if project.latitude is not None and project.longitude is not None
         else ""
     )
@@ -307,7 +308,7 @@ def gather(db: Session, project: Project, rev: DesignRevision, actor: User) -> P
                 parallel_string_count=s.parallel_string_count,
                 module=label(s.module_snapshot_id),
                 orientation_group=s.orientation_group or "",
-                tilt_degrees=str(s.tilt_degrees) if s.tilt_degrees is not None else None,
+                tilt_degrees=plain_decimal(s.tilt_degrees) if s.tilt_degrees is not None else None,
             )
             for s in strings
         ],
@@ -318,10 +319,10 @@ def gather(db: Session, project: Project, rev: DesignRevision, actor: User) -> P
                 phase=c.phase.value,
                 from_label=c.from_label,
                 to_label=c.to_label,
-                one_way_length_m=str(c.one_way_length_m) if c.one_way_length_m else None,
+                one_way_length_m=plain_decimal(c.one_way_length_m) if c.one_way_length_m else None,
                 cable=cable_text(c),
-                design_current_a=str(c.design_current_a) if c.design_current_a else None,
-                voltage_drop_limit_pct=str(c.voltage_drop_limit_pct)
+                design_current_a=plain_decimal(c.design_current_a) if c.design_current_a else None,
+                voltage_drop_limit_pct=plain_decimal(c.voltage_drop_limit_pct)
                 if c.voltage_drop_limit_pct
                 else None,
                 voltage_drop_limit_source=c.voltage_drop_limit_source or "",

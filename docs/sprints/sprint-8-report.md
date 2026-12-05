@@ -112,3 +112,15 @@ without a client are suspended. Upgrade, downgrade and re-upgrade run on Postgre
 - Sharing and client decisions don't change the project status automatically.
 - Issued packages, filling the title block's checked/approved names and version compare are
   part 3.
+
+# Polish fixes (screen tour)
+
+- Numbers come back without database padding (for example 415 V, not 415.000 V) on every
+  screen and in generated documents. Only the text changes; values are not rounded.
+- Single-line diagram (template version 1.1.0): wider spacing between columns, box text and
+  wire labels shortened to fit, labels placed so they never overlap each other or a box, links
+  within one column drawn along its side, labels drawn above the wires.
+- Dashboard: shortcuts to the main areas instead of placeholder text.
+- Audit log: each event as a plain sentence, the person's name, and details in words (role
+  names, changed fields with units); identifiers and fingerprints are left out of the wording
+  but kept in the stored record.

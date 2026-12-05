@@ -138,11 +138,11 @@ def _sld_flowable(drawing: SldDrawing, max_w: float, max_h: float) -> Any:
         for x, y in w.points:
             pts.extend([x, h - y])
         group.add(PolyLine(pts, strokeColor=colours[w.kind], strokeWidth=0.5))
-        (x0, y0), (x1, y1) = w.points[-2], w.points[-1]
+    for w in drawing.wires:  # labels last, so no wire crosses a label
         group.add(
             String(
-                (x0 + x1) / 2,
-                h - ((y0 + y1) / 2 - 1.0),
+                w.label_x,
+                h - w.label_y,
                 pdf_text(w.label),
                 fontSize=2.6,
                 fillColor=colours[w.kind],
@@ -160,7 +160,7 @@ def _sld_flowable(drawing: SldDrawing, max_w: float, max_h: float) -> Any:
                 String(
                     b.x + 2,
                     h - (b.y + 5 + n * 4.5),
-                    pdf_text(line[:40]),
+                    pdf_text(line),
                     fontSize=3,
                     fontName="Helvetica-Bold" if n == 0 else "Helvetica",
                 )

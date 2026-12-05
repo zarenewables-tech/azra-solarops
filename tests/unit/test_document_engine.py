@@ -397,3 +397,52 @@ def test_title_block_with_logo_and_client_is_reproducible() -> None:
     assert with_logo != render_pdf(doc, "IN")
     # A project without a client says so rather than leaving the box empty.
     assert build_package(package())[0].title_block.client_name == "Client not recorded"
+
+
+def test_sld_labels_and_box_text_never_overlap() -> None:
+    from document_engine.model import BOX_TEXT_CHAR_W, BOX_W, LABEL_CHAR_W, LABEL_H
+
+    # SYNTHETIC TEST FIXTURE — not design data
+    strings = [
+        StringItem(
+            inverter="INV-1 SYNTHETIC Very Long Manufacturer Name SYN-INVERTER-MODEL-XL",
+            mppt_number=m,
+            modules_per_string=10,
+            parallel_string_count=2,
+            module="SYNTHETIC module with an unusually long model designation 550W",
+        )
+        for m in (1, 2, 3, 4)
+    ]
+    cables = [
+        CableItem(
+            tag=f"C{n}",
+            circuit_kind="ac_feeder",
+            phase="three_phase",
+            from_label="INV-1",
+            to_label=f"Distribution board {n}",
+            one_way_length_m="125.5",
+            cable="SYN 240 (240 mm²) four-core armoured, SYNTHETIC table",
+        )
+        for n in range(1, 4)
+    ]
+    drawing = build_sld(package(strings=strings, cables=cables))
+    rects = [(b.x, b.y, b.x + BOX_W, b.y + 22.0) for b in drawing.boxes]
+    for w in drawing.wires:
+        half = len(w.label) * LABEL_CHAR_W / 2
+        rect = (w.label_x - half, w.label_y - LABEL_H + 0.6, w.label_x + half, w.label_y + 0.6)
+        for other in rects:
+            assert not (
+                rect[0] < other[2]
+                and other[0] < rect[2]
+                and rect[1] < other[3]
+                and other[1] < rect[3]
+            ), w.label
+        rects.append(rect)
+    for b in drawing.boxes:
+        for line in b.lines:
+            assert len(line) * BOX_TEXT_CHAR_W <= BOX_W - 4
+    assert any(line.endswith("...") for b in drawing.boxes for line in b.lines)
+    # Labels in the SVG are at the layout's positions.
+    svg = to_svg(drawing)
+    first = drawing.wires[0]
+    assert f'x="{first.label_x:.1f}" y="{first.label_y:.1f}"' in svg

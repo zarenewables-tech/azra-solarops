@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from azra_api.cables.models import ConductorMaterial
+from azra_api.core.decimals import PlainDecimal
 from azra_api.equipment.models import VerificationStatus
 from calculation_engine.cables import CircuitPhase
 from calculation_engine.rules import CircuitKind
@@ -25,19 +25,19 @@ Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_
 SizeLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
-Celsius = Annotated[Decimal, Field(ge=-100, le=400, max_digits=6, decimal_places=2)]
-AreaMm2 = Annotated[Decimal, Field(gt=0, le=10_000, max_digits=12, decimal_places=4)]
-Amps = Annotated[Decimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
-OhmPerKm = Annotated[Decimal, Field(gt=0, le=100_000, max_digits=14, decimal_places=6)]
-OhmPerKmOrZero = Annotated[Decimal, Field(ge=0, le=100_000, max_digits=14, decimal_places=6)]
-Metres = Annotated[Decimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
-Volts = Annotated[Decimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
-PowerFactor = Annotated[Decimal, Field(gt=0, le=1, max_digits=5, decimal_places=4)]
-Percent = Annotated[Decimal, Field(gt=0, le=100, max_digits=7, decimal_places=4)]
-FaultAmps = Annotated[Decimal, Field(gt=0, le=10_000_000, max_digits=14, decimal_places=3)]
-Seconds = Annotated[Decimal, Field(gt=0, le=10_000, max_digits=10, decimal_places=5)]
-KValue = Annotated[Decimal, Field(gt=0, le=10_000, max_digits=10, decimal_places=3)]
-Factor = Annotated[Decimal, Field(gt=0, le=2, max_digits=6, decimal_places=4)]
+Celsius = Annotated[PlainDecimal, Field(ge=-100, le=400, max_digits=6, decimal_places=2)]
+AreaMm2 = Annotated[PlainDecimal, Field(gt=0, le=10_000, max_digits=12, decimal_places=4)]
+Amps = Annotated[PlainDecimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
+OhmPerKm = Annotated[PlainDecimal, Field(gt=0, le=100_000, max_digits=14, decimal_places=6)]
+OhmPerKmOrZero = Annotated[PlainDecimal, Field(ge=0, le=100_000, max_digits=14, decimal_places=6)]
+Metres = Annotated[PlainDecimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
+Volts = Annotated[PlainDecimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
+PowerFactor = Annotated[PlainDecimal, Field(gt=0, le=1, max_digits=5, decimal_places=4)]
+Percent = Annotated[PlainDecimal, Field(gt=0, le=100, max_digits=7, decimal_places=4)]
+FaultAmps = Annotated[PlainDecimal, Field(gt=0, le=10_000_000, max_digits=14, decimal_places=3)]
+Seconds = Annotated[PlainDecimal, Field(gt=0, le=10_000, max_digits=10, decimal_places=5)]
+KValue = Annotated[PlainDecimal, Field(gt=0, le=10_000, max_digits=10, decimal_places=3)]
+Factor = Annotated[PlainDecimal, Field(gt=0, le=2, max_digits=6, decimal_places=4)]
 
 
 class PersonRef(BaseModel):
@@ -94,7 +94,9 @@ class RowIn(BaseModel):
     size_label: SizeLabel
     area_mm2: AreaMm2 | None = None
     awg: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10)] | None = None
-    kcmil: Annotated[Decimal, Field(gt=0, le=10_000, max_digits=8, decimal_places=2)] | None = None
+    kcmil: (
+        Annotated[PlainDecimal, Field(gt=0, le=10_000, max_digits=8, decimal_places=2)] | None
+    ) = None
     base_ampacity_a: Amps | None = None
     resistance_ohm_per_km: OhmPerKm | None = None
     reactance_ohm_per_km: OhmPerKmOrZero | None = None
@@ -111,10 +113,10 @@ class RowIn(BaseModel):
 class RowOut(BaseModel):
     id: uuid.UUID
     size_label: str
-    area_mm2: Decimal
-    base_ampacity_a: Decimal | None
-    resistance_ohm_per_km: Decimal | None
-    reactance_ohm_per_km: Decimal | None
+    area_mm2: PlainDecimal
+    base_ampacity_a: PlainDecimal | None
+    resistance_ohm_per_km: PlainDecimal | None
+    reactance_ohm_per_km: PlainDecimal | None
 
 
 class CableTableImportItem(CableTableIn):
@@ -142,7 +144,7 @@ class CableTableSummary(BaseModel):
     source_reference: str
     conductor_material: ConductorMaterial
     insulation: str
-    conductor_temp_rating_c: Decimal | None
+    conductor_temp_rating_c: PlainDecimal | None
     installation_method: str
     verification_status: VerificationStatus
     row_count: int
@@ -234,7 +236,7 @@ class CableRunIn(BaseModel):
 
 class DeratingFactorOut(BaseModel):
     name: str
-    factor: Decimal
+    factor: PlainDecimal
     source: str
 
 
@@ -245,21 +247,21 @@ class CableRunOut(BaseModel):
     phase: CircuitPhase
     from_label: str
     to_label: str
-    one_way_length_m: Decimal | None
-    design_current_a: Decimal | None
+    one_way_length_m: PlainDecimal | None
+    design_current_a: PlainDecimal | None
     design_current_basis: str
-    nominal_voltage_v: Decimal | None
-    power_factor: Decimal | None
+    nominal_voltage_v: PlainDecimal | None
+    power_factor: PlainDecimal | None
     cable_table_id: uuid.UUID | None
     cable_table_name: str | None
     cable_table_status: VerificationStatus | None
     cable_table_row_id: uuid.UUID | None
     size_label: str | None
     derating_factors: list[DeratingFactorOut]
-    voltage_drop_limit_pct: Decimal | None
+    voltage_drop_limit_pct: PlainDecimal | None
     voltage_drop_limit_source: str | None
-    fault_current_a: Decimal | None
-    clearing_time_s: Decimal | None
-    k_value: Decimal | None
+    fault_current_a: PlainDecimal | None
+    clearing_time_s: PlainDecimal | None
+    k_value: PlainDecimal | None
     k_source: str | None
     notes: str | None
