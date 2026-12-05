@@ -9,6 +9,8 @@ Protection devices, isolators, earthing and metering are not drawn; the notes sa
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterator
+from itertools import count
 
 from .model import (
     BOX_H,
@@ -181,7 +183,9 @@ def build_sld(inp: PackageInput) -> SldDrawing:
         + MARGIN
     )
     height = max(
-        [b.y + BOX_H for b in boxes] + [max(y for _, y in w.points) for w in wires],
+        [b.y + BOX_H for b in boxes]
+        + [max(y for _, y in w.points) for w in wires]
+        + [w.label_y + 1.0 for w in wires],
         default=MARGIN,
     )
     return SldDrawing(width=width, height=height + MARGIN, boxes=boxes, wires=wires, notes=notes)
@@ -218,14 +222,24 @@ def _place_labels(wires: list[Wire], boxes: list[Box]) -> list[Wire]:
             cx, rows = (w.points[1][0] + w.points[2][0]) / 2, [w.points[1][1] + LABEL_H]
         else:
             cx, rows = (x0 + x1) / 2, [y0 - 1.0, y1 - 1.0]
-        candidates = rows + [rows[0] - n * LABEL_H for n in range(1, 12)]
-        for y in candidates:
+        for y in _label_rows(rows):
             rect = (cx - half, y - LABEL_H + 0.6, cx + half, y + 0.6)
             if not any(_overlaps(rect, t) for t in taken):
                 break
         taken.append(rect)
         placed.append(w.model_copy(update={"label": label, "label_x": cx, "label_y": y}))
     return placed
+
+
+def _label_rows(rows: list[float]) -> Iterator[float]:
+    """Preferred rows, then upwards while inside the drawing, then downwards without limit.
+    There are only finitely many boxes and labels, so a free row is always found."""
+    yield from rows
+    n = 1
+    while rows[0] - n * LABEL_H >= LABEL_H:
+        yield rows[0] - n * LABEL_H
+        n += 1
+    yield from (rows[0] + n * LABEL_H for n in count(1))
 
 
 def _link(a: Box, b: Box, kind: str, label: str) -> Wire:

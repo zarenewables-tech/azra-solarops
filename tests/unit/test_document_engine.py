@@ -446,3 +446,47 @@ def test_sld_labels_and_box_text_never_overlap() -> None:
     svg = to_svg(drawing)
     first = drawing.wires[0]
     assert f'x="{first.label_x:.1f}" y="{first.label_y:.1f}"' in svg
+
+
+def test_sld_labels_stay_apart_when_many_runs_share_one_route() -> None:
+    """Codex review on PR 15: with more parallel runs than nearby slots, labels must still not
+    stack on top of each other, and must stay inside the drawing."""
+    from document_engine.model import LABEL_CHAR_W, LABEL_H
+
+    # SYNTHETIC TEST FIXTURE — not design data
+    strings = [
+        StringItem(
+            inverter="INV-1",
+            mppt_number=1,
+            modules_per_string=10,
+            parallel_string_count=1,
+            module="SYN-MOD",
+        )
+    ]
+    cables = [
+        CableItem(
+            tag=f"C{n:02d}",
+            circuit_kind="ac_feeder",
+            phase="three_phase",
+            from_label="INV-1",
+            to_label="Main board",
+            one_way_length_m="10",
+            cable="SYN 16 (16 mm²)",
+        )
+        for n in range(1, 31)
+    ]
+    drawing = build_sld(package(strings=strings, cables=cables))
+    rects = []
+    for w in drawing.wires:
+        half = len(w.label) * LABEL_CHAR_W / 2
+        rect = (w.label_x - half, w.label_y - LABEL_H + 0.6, w.label_x + half, w.label_y + 0.6)
+        assert rect[1] >= 0
+        assert rect[3] <= drawing.height
+        for other in rects:
+            assert not (
+                rect[0] < other[2]
+                and other[0] < rect[2]
+                and rect[1] < other[3]
+                and other[1] < rect[3]
+            ), w.label
+        rects.append(rect)
