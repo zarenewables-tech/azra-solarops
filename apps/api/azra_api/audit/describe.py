@@ -69,6 +69,7 @@ EVENT_LABELS: dict[str, str] = {
     "calculation.run": "Calculation run",
     "calculation.reproduced": "Calculation reproducibility checked",
     "documents.package_requested": "Draft document package requested",
+    "documents.package_issued": "Revision issued",
     "review.submitted": "Revision submitted for internal review",
     "review.finding_created": "QA finding raised",
     "review.finding_resolved": "QA finding resolved",

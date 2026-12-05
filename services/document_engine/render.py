@@ -27,7 +27,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from .model import BOX_H, BOX_W, DRAFT_STAMP, Document, SldDrawing, TitleBlock
+from .model import BOX_H, BOX_W, NOT_AUTHORITY_APPROVAL, Document, SldDrawing, TitleBlock
 from .model import Table as DocTable
 
 # The built-in PDF fonts cover Windows-1252 only. Characters the engine uses outside that set
@@ -90,6 +90,7 @@ _NOTICE = ParagraphStyle(
 FOOTER_NOTE = (
     "Generated draft. Not approved for construction or submission; see the note on page 1."
 )
+ISSUED_FOOTER_NOTE = f"Issued document. {NOT_AUTHORITY_APPROVAL}; see the note on page 1."
 
 
 def _p(text: str, style: ParagraphStyle) -> Paragraph:
@@ -236,8 +237,9 @@ def _draw_title_block(
     logo: bytes | None,
 ) -> None:
     """Title block down the right-hand edge of every page (blueprint 19.2), laid out after the
-    organisation's drawing template. Checked and approved by stay blank, and no issue purpose
-    is ticked: a generated draft is not issued."""
+    organisation's drawing template. In a draft, checked and approved by stay blank and no
+    issue purpose is ticked. An issued package shows the names from the recorded sign-offs and
+    ticks the purpose the approving engineer chose."""
     width, height = page
     x0 = width - margin - TITLE_BLOCK_WIDTH
     top = height - margin
@@ -319,10 +321,19 @@ def _draw_title_block(
                 canvas.setFillColor(_LABEL_BLUE)
                 canvas.drawString(tx, ly, purpose.upper())
                 canvas.setFillColor(colors.black)
-                canvas.rect(x0 + w - pad - 3 * mm, ly - 0.5 * mm, 3 * mm, 3 * mm)  # unticked
+                bx, by = x0 + w - pad - 3 * mm, ly - 0.5 * mm
+                canvas.rect(bx, by, 3 * mm, 3 * mm)
+                if tb.issued and purpose.startswith(f"{tb.issue_code} "):  # the chosen purpose
+                    canvas.line(bx + 0.5 * mm, by + 1.5 * mm, bx + 1.2 * mm, by + 0.5 * mm)
+                    canvas.line(bx + 1.2 * mm, by + 0.5 * mm, bx + 2.6 * mm, by + 2.6 * mm)
             canvas.setFont("Helvetica-Bold", 5.8)
             canvas.setFillColor(colors.HexColor("#B91C1C"))
-            canvas.drawString(tx, y - h + 1.2 * mm, "NOT ISSUED - DRAFT FOR INTERNAL REVIEW")
+            bottom = (
+                f"ISSUED {tb.issue_date.strftime('%d-%m-%Y')} - NOT AN AUTHORITY APPROVAL"
+                if tb.issued
+                else "NOT ISSUED - DRAFT FOR INTERNAL REVIEW"
+            )
+            canvas.drawString(tx, y - h + 1.2 * mm, bottom)
             canvas.setFillColor(colors.black)
         elif key == "scale":
             mid = x0 + w / 2
@@ -381,7 +392,7 @@ def render_pdf(document: Document, country_code: str, logo: bytes | None = None)
         canvas.setFillColor(colors.HexColor("#B91C1C"))
         canvas.setFont("Helvetica-Bold", 8)
         body_right = w - margin - TITLE_BLOCK_WIDTH - 4 * mm
-        canvas.drawCentredString((margin + body_right) / 2, h - margin - 2 * mm, DRAFT_STAMP)
+        canvas.drawCentredString((margin + body_right) / 2, h - margin - 2 * mm, tb.stamp)
         canvas.setFillColor(colors.black)
         canvas.setFont("Helvetica", 6.5)
         canvas.drawRightString(
@@ -389,7 +400,9 @@ def render_pdf(document: Document, country_code: str, logo: bytes | None = None)
             margin + 1.5 * mm,
             pdf_text(f"{tb.document_number} Rev {tb.revision_code} - page {d.page}"),
         )
-        canvas.drawString(margin, margin + 1.5 * mm, FOOTER_NOTE)
+        canvas.drawString(
+            margin, margin + 1.5 * mm, ISSUED_FOOTER_NOTE if tb.issued else FOOTER_NOTE
+        )
         _draw_title_block(canvas, tb, size, margin, d.page, logo)
         canvas.restoreState()
 

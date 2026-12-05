@@ -61,6 +61,7 @@ const portalProject = (over: Partial<PortalProject> = {}): PortalProject => ({
   latest_shared_at: "2026-12-05T00:00:00Z",
   client: { id: "c-1", company_name: "Synthetic Client A" },
   reviews: [review()],
+  issued_packages: [],
   decision_statements: {
     accepted: "I accept these documents. It is not a permit or authority approval.",
     changes_requested: "I request a revision of these documents.",
@@ -138,6 +139,48 @@ describe("Client portal", () => {
     expect(screen.queryByRole("button", { name: "Record decision" })).toBeNull();
   });
 
+  it("shows the issued documents of a reviewed revision", async () => {
+    const issued = portalProject({
+      awaiting_decision: false,
+      reviews: [review({ status: "accepted" })],
+      issued_packages: [
+        {
+          id: "pkg-2",
+          package_number: 2,
+          revision_code: "R0",
+          purpose: "Issued for construction",
+          issued_at: "2026-12-05T02:00:00Z",
+          documents: [
+            {
+              id: "d-9",
+              document_type: "package_index",
+              title: "Document package index",
+              document_number: "PRJ-0001-IDX",
+              revision_code: "R0",
+              file_id: "f-9",
+              csv_file_id: null,
+              dxf_file_id: null,
+              svg_file_id: null,
+              sha256: "9".repeat(64),
+            },
+          ],
+        },
+      ],
+    });
+    mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe("client_viewer", "Client Viewer")),
+      [`GET ${base}/portal/projects/${PID}`]: () => json(issued),
+    });
+    renderApp(`/portal/projects/${PID}`);
+    const section = await screen.findByRole("region", { name: "Issued package 2" });
+    expect(section).toHaveTextContent("Issued documents · Rev R0 · Issued for construction");
+    expect(section).toHaveTextContent(/not a permit, interconnection/);
+    const link = Array.from(section.querySelectorAll("a")).find((a) =>
+      a.getAttribute("href")?.includes("/files/f-9/download"),
+    );
+    expect(link).toBeTruthy();
+  });
+
   it("shows an empty state before anything is shared", async () => {
     mockApi({
       "GET /api/v1/auth/me": () => json(makeMe("client_viewer", "Client Viewer")),
@@ -206,6 +249,7 @@ describe("Client review on the project page", () => {
       "GET /api/v1/rules/packs": () => json([]),
       [`GET ${base}/projects/${PID}/activity`]: () => json([]),
       [`GET ${base}/projects/${PID}/files`]: () => json([]),
+      [`GET ${base}/projects/${PID}/document-packages`]: () => json([]),
       [`GET ${base}/projects/${PID}/client-reviews`]: () => json(blocked),
       [`POST ${base}/projects/${PID}/client-reviews`]: () => json(shared, 201),
     });

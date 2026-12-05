@@ -25,10 +25,12 @@ from azra_api.documents.models import (
     DocumentPackage,
     GeneratedDocument,
     JobStatus,
+    PackageKind,
     PackageStatus,
 )
 from azra_api.files.models import FileCategory, MalwareScanStatus, StoredFile
 from azra_api.files.storage import FileStorage, LocalFileStorage, build_key
+from azra_api.reviews.models import ReviewSignoff
 from document_engine.dxf import render_dxf
 from document_engine.model import DocumentType
 from document_engine.package import PackageInput, build_package
@@ -87,7 +89,11 @@ def _store(
         size_bytes=len(data),
         sha256=hashlib.sha256(data).hexdigest(),
         category=FileCategory.GENERATED_DOCUMENT,
-        description=f"Draft package {package.package_number}",
+        description=(
+            f"Issued package {package.package_number}"
+            if package.package_kind == PackageKind.ISSUE
+            else f"Draft package {package.package_number}"
+        ),
         version=1,
         malware_scan_status=MalwareScanStatus.NOT_SCANNED,
     )
@@ -126,6 +132,12 @@ def render_package(db: Session, storage: FileStorage, package: DocumentPackage) 
     except ValueError as exc:
         raise JobFailedError("invalid_snapshot", "The stored package snapshot is invalid.") from exc
     logo = _snapshot_logo(db, storage, package, inp)
+    # An issued package records the approving engineer's sign-off on every document.
+    signoff = (
+        db.get(ReviewSignoff, package.approval_signoff_id) if package.approval_signoff_id else None
+    )
+    if (inp.issue is None) != (signoff is None):
+        raise JobFailedError("invalid_snapshot", "The issue record of this package is incomplete.")
     keys: list[str] = []
     try:
         for order, doc in enumerate(build_package(inp)):
@@ -179,13 +191,15 @@ def render_package(db: Session, storage: FileStorage, package: DocumentPackage) 
                     title=tb.document_title,
                     document_number=tb.document_number,
                     revision_code=tb.revision_code,
-                    issue_status="draft",
+                    issue_status="issued" if signoff else "draft",
                     sort_order=order,
                     file_id=pdf_file.id,
                     csv_file_id=csv_file.id if csv_file else None,
                     dxf_file_id=dxf_file.id if dxf_file else None,
                     svg_file_id=svg_file.id if svg_file else None,
                     sha256=pdf_file.sha256,
+                    approved_by=signoff.reviewer_id if signoff else None,
+                    approved_at=signoff.signed_at if signoff else None,
                 )
             )
         db.flush()

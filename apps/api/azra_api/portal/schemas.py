@@ -132,8 +132,21 @@ class PortalProjectSummary(BaseModel):
     latest_shared_at: datetime
 
 
+class IssuedPackageOut(BaseModel):
+    """The final documents of a revision the client reviewed, issued by the approving
+    engineer. Not a permit, interconnection or authority approval."""
+
+    id: uuid.UUID
+    package_number: int
+    revision_code: str
+    purpose: str
+    issued_at: datetime
+    documents: list[SharedDocumentOut]
+
+
 class PortalProjectOut(PortalProjectSummary):
     client: ClientRef
     reviews: list[ClientReviewOut]
+    issued_packages: list[IssuedPackageOut]
     decision_statements: dict[str, str]
     notice: str

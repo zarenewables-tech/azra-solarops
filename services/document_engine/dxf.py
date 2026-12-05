@@ -15,7 +15,7 @@ from ezdxf import units
 from ezdxf.enums import TextEntityAlignment
 from ezdxf.filemanagement import new as new_dxf
 
-from .model import BOX_H, BOX_W, Document, SldDrawing
+from .model import BOX_H, BOX_W, NOT_AUTHORITY_APPROVAL, Document, SldDrawing
 from .render import pdf_text
 
 OPTIONS = ezdxf.options  # type: ignore[attr-defined]  # ezdxf's documented options object
@@ -84,7 +84,12 @@ def render_dxf(document: Document) -> bytes:
         f"Location: {tb.site_address}" + (f" ({tb.location})" if tb.location else ""),
         f"{tb.document_status} - {tb.package_label} - {tb.issue_date.isoformat()}",
         tb.jurisdiction_reference,
-        "Checked by: (blank until reviewed)   Approved by: (blank until approved)",
+        (
+            f"Prepared by: {tb.drawn_by}   Checked by: {tb.checked_by}   "
+            f"Approved by: {tb.approved_by}   {NOT_AUTHORITY_APPROVAL}"
+            if tb.issued
+            else "Checked by: (blank until reviewed)   Approved by: (blank until approved)"
+        ),
         "DXF export. This is not a DWG file.",
         *drawing.notes,
     ]

@@ -490,3 +490,54 @@ def test_sld_labels_stay_apart_when_many_runs_share_one_route() -> None:
                 and other[1] < rect[3]
             ), w.label
         rects.append(rect)
+
+
+def test_issued_package_names_recorded_signoffs_and_ticks_the_purpose() -> None:
+    from datetime import date
+
+    from document_engine.package import IssueInfo
+
+    # SYNTHETIC TEST FIXTURE — not design data. Names are synthetic test users.
+    issue = IssueInfo(
+        purpose_code="B",
+        prepared_by="Synthetic Designer",
+        checked_by="Synthetic Checker",
+        approved_by="Synthetic Approver",
+        approved_on=date(2026, 12, 4),
+        issued_by="Synthetic Approver",
+        source_package_number=3,
+        note="For the client's approval.",
+    )
+    draft = package(cables=[*AC_RUNS])
+    issued = draft.model_copy(update={"package_number": 4, "issue": issue})
+    docs = build_package(issued)
+    for d in docs:
+        tb = d.title_block
+        assert tb.issued
+        assert (tb.drawn_by, tb.checked_by, tb.approved_by) == (
+            "Synthetic Designer",
+            "Synthetic Checker",
+            "Synthetic Approver",
+        )
+        assert tb.issue_purpose == "Issued for approval"
+        assert tb.package_label == "Issued package 4 (from draft package 3)"
+        assert "NOT A PERMIT" in tb.stamp
+        assert tb.jurisdiction_reference == UNVERIFIED  # still shown when issued
+    index = docs[0]
+    assert {r[3] for r in index.tables[0].rows} == {"Issued (B)"}
+    stamp = " ".join(index.sections[0].paragraphs)
+    assert "no seal or signature" in stamp
+    assert "Not a permit, interconnection or authority approval" in stamp
+    # The issued PDF renders reproducibly and differs from the draft.
+    assert render_pdf(docs[1], "IN") == render_pdf(docs[1], "IN")
+    assert render_pdf(docs[1], "IN") != render_pdf(build_package(draft)[1], "IN")
+    texts = [
+        e.dxf.text
+        for e in ezdxf.read(io.StringIO(render_dxf(docs[1]).decode())).modelspace().query("TEXT")
+    ]
+    assert any("Checked by: Synthetic Checker" in t for t in texts)
+    assert "DXF export. This is not a DWG file." in texts
+    # A draft never carries names or a ticked purpose.
+    for d in build_package(draft):
+        assert not d.title_block.issued
+        assert d.title_block.approved_by == ""

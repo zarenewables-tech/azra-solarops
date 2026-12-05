@@ -87,9 +87,19 @@ export interface PortalProjectSummary {
   latest_shared_at: string;
 }
 
+export interface IssuedPackage {
+  id: string;
+  package_number: number;
+  revision_code: string;
+  purpose: string;
+  issued_at: string;
+  documents: SharedDocument[];
+}
+
 export interface PortalProject extends PortalProjectSummary {
   client: ClientRef;
   reviews: ClientReview[];
+  issued_packages: IssuedPackage[];
   decision_statements: Record<ClientDecision, string>;
   notice: string;
 }

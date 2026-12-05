@@ -18,7 +18,7 @@ def test_every_permission_and_role_is_mapped() -> None:
 
 
 # Independent engineering review acts belong to engineers, never to a management role.
-ENGINEERING_ONLY = {Permission.QA_CHECK, Permission.REVIEW_APPROVE}
+ENGINEERING_ONLY = {Permission.QA_CHECK, Permission.REVIEW_APPROVE, Permission.DOCUMENTS_ISSUE}
 PORTAL = {Permission.PORTAL_READ, Permission.PORTAL_COMMENT, Permission.PORTAL_DECIDE}
 
 

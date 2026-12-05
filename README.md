@@ -3,12 +3,12 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 8 (QA review and client portal, parts 1 and 2).** Identity and teams, clients and project
+> **Status: Sprint 8 complete (QA review, client portal, issued packages and version compare).** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
 > (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
-> review with checker and approving-engineer sign-off, and the client review portal work. Issued
-> packages are not built yet. No rule values are shipped. See
+> review with checker and approving-engineer sign-off, the client review portal, issuing approved
+> packages and comparing package versions work. No rule values are shipped. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
@@ -248,6 +248,17 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
   client downloads the documents, comments, and a Client Admin accepts them or requests a
   revision. A client decision is the client's review record only: it is not a permit, utility,
   DISCOM or authority approval. Design: ADR 0013.
+
+## Issue and compare (Sprint 8)
+
+- On an approved revision, the **Issue** card lets an approving engineer choose the issue purpose
+  (A information, B approval, C construction, D as built), confirm the statement and issue. The
+  approved package is rendered again as an issued package with the purpose ticked and the
+  prepared, checked and approved names taken from the review sign-offs; no seal or signature is
+  added. The revision is then locked. An issue is not a permit, interconnection or authority
+  approval. Clients see the issued documents of revisions they reviewed.
+- On the project page, **Compare package versions** shows what changed between two packages.
+  Design: ADR 0014.
 
 ## Logo and title block
 

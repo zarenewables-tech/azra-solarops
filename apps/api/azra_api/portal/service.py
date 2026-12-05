@@ -20,7 +20,12 @@ from azra_api.core.clock import utcnow
 from azra_api.core.config import Settings
 from azra_api.core.email import Mailer, OutgoingEmail
 from azra_api.design.models import DesignRevision, RevisionStatus
-from azra_api.documents.models import DocumentPackage, GeneratedDocument, PackageStatus
+from azra_api.documents.models import (
+    DocumentPackage,
+    GeneratedDocument,
+    PackageKind,
+    PackageStatus,
+)
 from azra_api.files.models import StoredFile
 from azra_api.identity.models import (
     MembershipStatus,
@@ -45,6 +50,7 @@ from azra_api.portal.schemas import (
     CommentOut,
     DecisionIn,
     InternalCommentIn,
+    IssuedPackageOut,
     PortalProjectOut,
     PortalProjectSummary,
     ProjectClientReviewsOut,
@@ -54,6 +60,7 @@ from azra_api.portal.schemas import (
 from azra_api.projects.models import Project
 from azra_api.projects.service import people_by_id, record_activity
 from azra_api.reviews.models import QaReview, ReviewStatus
+from document_engine.model import ISSUE_PURPOSES
 
 # Shown wherever a shared package or a client decision appears (CLAUDE.md rule 11).
 NOTICE = (
@@ -177,6 +184,57 @@ def _comments(db: Session, review_ids: list[uuid.UUID], *, client_view: bool) ->
 # ---- Output --------------------------------------------------------------------------------
 
 
+def _doc_out(d: GeneratedDocument) -> SharedDocumentOut:
+    return SharedDocumentOut(
+        id=d.id,
+        document_type=d.document_type,
+        title=d.title,
+        document_number=d.document_number,
+        revision_code=d.revision_code,
+        file_id=d.file_id,
+        csv_file_id=d.csv_file_id,
+        dxf_file_id=d.dxf_file_id,
+        svg_file_id=d.svg_file_id,
+        sha256=d.sha256,
+    )
+
+
+def _issued_packages(db: Session, reviews: list[ClientReview]) -> list[DocumentPackage]:
+    """Issued packages of revisions the client reviewed (shares not withdrawn). The client sees
+    the final documents of what they were shown, and nothing else (ADR 0014)."""
+    revision_ids = {r.design_revision_id for r in reviews}
+    if not revision_ids:
+        return []
+    return list(
+        db.scalars(
+            select(DocumentPackage)
+            .where(
+                DocumentPackage.design_revision_id.in_(revision_ids),
+                DocumentPackage.organization_id == reviews[0].organization_id,
+                DocumentPackage.package_kind == PackageKind.ISSUE,
+                DocumentPackage.status == PackageStatus.READY,
+            )
+            .order_by(DocumentPackage.package_number.desc())
+        )
+    )
+
+
+def _issued_out(db: Session, reviews: list[ClientReview]) -> list[IssuedPackageOut]:
+    packages = _issued_packages(db, reviews)
+    docs = _documents(db, [p.id for p in packages])
+    return [
+        IssuedPackageOut(
+            id=p.id,
+            package_number=p.package_number,
+            revision_code=p.revision_code,
+            purpose=ISSUE_PURPOSES.get(p.issue_purpose or "", ""),
+            issued_at=p.generated_at or p.created_at,
+            documents=[_doc_out(d) for d in docs if d.package_id == p.id],
+        )
+        for p in packages
+    ]
+
+
 def _reviews_out(
     db: Session, project: Project, reviews: list[ClientReview], *, client_view: bool
 ) -> list[ClientReviewOut]:
@@ -222,22 +280,7 @@ def _reviews_out(
                 withdrawn_by=people.get(r.withdrawn_by) if r.withdrawn_by else None,
                 withdrawn_at=r.withdrawn_at,
                 withdraw_reason=r.withdraw_reason,
-                documents=[
-                    SharedDocumentOut(
-                        id=d.id,
-                        document_type=d.document_type,
-                        title=d.title,
-                        document_number=d.document_number,
-                        revision_code=d.revision_code,
-                        file_id=d.file_id,
-                        csv_file_id=d.csv_file_id,
-                        dxf_file_id=d.dxf_file_id,
-                        svg_file_id=d.svg_file_id,
-                        sha256=d.sha256,
-                    )
-                    for d in docs
-                    if d.package_id == r.document_package_id
-                ],
+                documents=[_doc_out(d) for d in docs if d.package_id == r.document_package_id],
                 comments=[_comment_out(c, people) for c in own_comments],
                 open_comment_count=sum(1 for c in own_comments if c.status == CommentStatus.OPEN),
             )
@@ -634,6 +677,7 @@ def portal_project(db: Session, project: Project) -> PortalProjectOut:
         **_summary(project, reviews).model_dump(),
         client=ClientRef(id=client.id, company_name=client.company_name),
         reviews=_reviews_out(db, project, reviews, client_view=True),
+        issued_packages=_issued_out(db, reviews),
         decision_statements={
             d.value: decision_statement(d, client.company_name) for d in ClientDecision
         },
@@ -642,10 +686,13 @@ def portal_project(db: Session, project: Project) -> PortalProjectOut:
 
 
 def portal_file_or_404(db: Session, project: Project, file_id: uuid.UUID) -> StoredFile:
-    """Only files of documents in a package shared with this client and not withdrawn."""
+    """Only files of documents in a package shared with this client and not withdrawn, or of
+    the issued package of a revision they reviewed."""
     reviews = _reviews(db, project, client_view=True)
     allowed: set[uuid.UUID] = set()
-    for d in _documents(db, [r.document_package_id for r in reviews]):
+    package_ids = [r.document_package_id for r in reviews]
+    package_ids += [p.id for p in _issued_packages(db, reviews)]
+    for d in _documents(db, package_ids):
         allowed |= {f for f in (d.file_id, d.csv_file_id, d.dxf_file_id, d.svg_file_id) if f}
     stored = (
         db.scalar(

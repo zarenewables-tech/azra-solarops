@@ -7,16 +7,24 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from redis import Redis
 from rq import Queue, Retry
 from sqlalchemy.orm import Session, sessionmaker
 
 from azra_api.core.http import client_ip
 from azra_api.design import service as design
+from azra_api.design.models import RevisionStatus
+from azra_api.documents import issue as issuing
 from azra_api.documents import jobs, service
 from azra_api.documents.models import BackgroundJob, DocumentPackage, JobStatus, PackageStatus
-from azra_api.documents.schemas import PackageOut, PackageSummary
+from azra_api.documents.schemas import (
+    CompareOut,
+    IssueIn,
+    IssueStateOut,
+    PackageOut,
+    PackageSummary,
+)
 from azra_api.files.storage import FileStorage
 from azra_api.identity.deps import AppSettings, DbSession, OrgContext, require_permission
 from azra_api.identity.roles import Permission
@@ -32,8 +40,18 @@ router = APIRouter(
     tags=["documents"],
 )
 
+revision_router = APIRouter(
+    prefix="/organizations/{org_id}/projects/{project_id}/design-revisions/{revision_id}/issue",
+    tags=["documents"],
+)
+project_router = APIRouter(
+    prefix="/organizations/{org_id}/projects/{project_id}/document-packages",
+    tags=["documents"],
+)
+
 CanRead = Annotated[OrgContext, Depends(require_permission(Permission.DOCUMENTS_READ))]
 CanGenerate = Annotated[OrgContext, Depends(require_permission(Permission.DOCUMENTS_GENERATE))]
+CanIssue = Annotated[OrgContext, Depends(require_permission(Permission.DOCUMENTS_ISSUE))]
 QUEUE_NAME = "documents"
 
 
@@ -60,6 +78,12 @@ def generate_package(
     project = get_project_or_404(db, ctx.organization.id, project_id)
     # Same lock as design edits, so the snapshot is consistent.
     rev = design.get_revision_or_404(db, project, revision_id, for_edit=True)
+    if rev.status in (RevisionStatus.ISSUED, RevisionStatus.SUPERSEDED):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Revision {rev.revision_code} is {rev.status.value}: its packages are final. "
+            "Start a new revision to make changes.",
+        )
     inp = service.gather(db, project, rev, ctx.user)
     snapshot = inp.model_dump(mode="json")
     package_id = uuid.uuid4()
@@ -110,6 +134,74 @@ def get_package(
     project = get_project_or_404(db, ctx.organization.id, project_id)
     rev = design.get_revision_or_404(db, project, revision_id)
     return service.package_detail(db, service.get_package_or_404(db, rev, package_id))
+
+
+@revision_router.get("", response_model=IssueStateOut)
+def get_issue_state(
+    project_id: uuid.UUID, revision_id: uuid.UUID, ctx: CanRead, db: DbSession
+) -> IssueStateOut:
+    project = get_project_or_404(db, ctx.organization.id, project_id)
+    rev = design.get_revision_or_404(db, project, revision_id)
+    return issuing.issue_state(db, project, rev, ctx.user)
+
+
+@revision_router.post("", response_model=IssueStateOut, status_code=status.HTTP_202_ACCEPTED)
+def issue_revision(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    body: IssueIn,
+    request: Request,
+    ctx: CanIssue,
+    db: DbSession,
+    settings: AppSettings,
+) -> IssueStateOut:
+    """Issue the approved revision: re-render its approved package as issued, in the
+    background. The revision is issued (and locked) at once; a failed render can be retried."""
+    project = get_project_or_404(db, ctx.organization.id, project_id)
+    rev = design.get_revision_or_404(db, project, revision_id, for_edit=True)
+    package_id = uuid.uuid4()
+    job = service.new_job(project.organization_id, ctx.user.id, package_id)
+    db.add(job)
+    db.flush()
+    package = issuing.issue(
+        db,
+        project=project,
+        rev=rev,
+        actor=ctx.user,
+        purpose=body.purpose,
+        note=body.note,
+        confirm=body.confirm,
+        git_commit=settings.git_commit,
+        package_id=package_id,
+        job_id=job.id,
+        ip=client_ip(request),
+    )
+    db.commit()
+    _dispatch(request, settings.job_backend, db, job.id, package.id)
+    db.expire_all()
+    return issuing.issue_state(db, project, rev, ctx.user)
+
+
+@project_router.get("", response_model=list[PackageSummary])
+def list_project_packages(
+    project_id: uuid.UUID, ctx: CanRead, db: DbSession
+) -> list[PackageSummary]:
+    project = get_project_or_404(db, ctx.organization.id, project_id)
+    return service.project_packages(db, project)
+
+
+@project_router.get("/compare", response_model=CompareOut)
+def compare_packages(
+    project_id: uuid.UUID,
+    ctx: CanRead,
+    db: DbSession,
+    base: Annotated[uuid.UUID, Query(description="The earlier package")],
+    other: Annotated[uuid.UUID, Query(description="The package to compare with it")],
+) -> CompareOut:
+    project = get_project_or_404(db, ctx.organization.id, project_id)
+    a = issuing.get_project_package_or_404(db, project, base)
+    b = issuing.get_project_package_or_404(db, project, other)
+    return issuing.compare(db, a, b)
 
 
 def _dispatch(

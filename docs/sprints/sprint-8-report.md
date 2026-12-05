@@ -110,8 +110,8 @@ without a client are suspended. Upgrade, downgrade and re-upgrade run on Postgre
 
 - Client users can't upload files or invite colleagues yet.
 - Sharing and client decisions don't change the project status automatically.
-- Issued packages, filling the title block's checked/approved names and version compare are
-  part 3.
+- Issued packages, filling the title block's checked/approved names and version compare: done
+  in part 3 below.
 
 # Polish fixes (screen tour)
 
@@ -124,3 +124,61 @@ without a client are suspended. Upgrade, downgrade and re-upgrade run on Postgre
 - Audit log: each event as a plain sentence, the person's name, and details in words (role
   names, changed fields with units); identifiers and fingerprints are left out of the wording
   but kept in the stored record.
+
+# Part 3 — Issued packages and version compare
+
+Design: ADR 0014. Status: **part 3 done in software. Sprint 8 is complete.**
+
+## What works
+
+- **Issue card** on an approved revision. An approving engineer chooses the purpose (A for
+  information, B for approval, C for construction, D as built), may add a note, confirms the
+  statement and issues. The approved draft package is rendered again unchanged as an issued
+  package: the purpose is ticked, prepared/checked/approved by are filled from the recorded
+  sign-offs, and the red stamp says the issue is not a permit, interconnection or authority
+  approval. No seal or signature is drawn. Package notices (for example the unverified
+  jurisdiction label) are shown before issuing and stay on every issued sheet.
+- **Refused** for anyone but an approving engineer, for the person who submitted the revision
+  for review, while the client is still reviewing, after the client requested changes, or when
+  the project changed after approval.
+- **Locked**: the revision becomes issued at once and can't change; no new draft packages are
+  made for it; changes need a new revision. Issued packages and documents can't be edited or
+  deleted (database triggers). A failed render can be retried, keeping the same purpose.
+- **Client portal**: the client sees and downloads the issued documents of a revision they
+  reviewed.
+- **Compare package versions** on the project page: any two finished packages, with changes by
+  section (project, equipment, strings, cables, calculations, issue details) and documents and
+  notices added or removed.
+- Checked in a real browser: designer, checker and approver take a synthetic project to
+  approval; the approver issues it for approval; the issued package shows "approved by" on every
+  document; the issued PDF title block shows the names and the ticked purpose; the compare card
+  shows the draft and the issued package have the same design content.
+
+## Database migration
+
+`migrations/versions/20261205_0013_issued_document_packages.py` (revision `4f7a2c9e1b63`,
+follows `9c1e4b7d2a58`): issue columns on `document_packages` with a consistency check, one
+live issue package per revision (partial unique index), and the package trigger extended to
+freeze the issue columns. Upgrade, downgrade and re-upgrade run on PostgreSQL 17;
+`alembic check` reports no drift.
+
+## Tests (actual results)
+
+- `uv run pytest`: 304 passed, 1 skipped (no signed golden cases). New
+  `apps/api/tests/test_issue.py` (issue flow and roles, client blockers, client sees issued
+  documents, compare and tenant isolation, failed-render retry, database locks) and a document
+  engine test for the issued title block.
+- `npm test`: 75 passed (new: issuing from the Issue card, blockers, other roles, compare card,
+  issued documents in the portal).
+- ruff, ruff format, mypy --strict, eslint, prettier, tsc, vite build: clean.
+
+## Needs Azra
+
+- Confirm the four issue purposes match Azra's drawing practice (they follow the title-block
+  template Azra supplied).
+- Whether an organisation with a single engineer may issue its own work (currently refused).
+
+## Gaps
+
+- Issuing does not change the project status (for example to delivered) automatically.
+- Comparing PDFs page by page is not offered; the comparison is on the stored design data.
