@@ -193,6 +193,25 @@ def test_revise_decline_withdraw_and_recorded_decision(harness: ApiHarness) -> N
     assert "Recorded by" in got["decision_statement"]
     assert "PO-1" in got["decision_statement"]
 
+    # A sent quote holds the project's client until it is withdrawn.
+    q4 = new_quote(s)
+    owner.post(f"{s['quotes']}/{q4['id']}/send")
+    project_url = f"{s['base']}/projects/{s['project']['id']}"
+    moved = owner.patch(project_url, json={"client_id": None})
+    assert moved.status_code == 409
+    assert q4["quote_number"] in moved.json()["detail"]
+    owner.post(f"{s['quotes']}/{q4['id']}/withdraw")
+    assert owner.patch(project_url, json={"client_id": None}).status_code == 200
+
+    # Totals must fit the stored amounts.
+    huge = quote_body(None)
+    huge["line_items"] = [
+        {"description": "X", "quantity": "999999999", "unit": "lot", "unit_price": "9999999999"}
+    ]
+    too_big = owner.post(s["quotes"], json=huge)
+    assert too_big.status_code == 422
+    assert "too large" in too_big.json()["detail"]
+
     # Draft delete works; sent quotes stay.
     q3 = new_quote(s)
     assert owner.delete(f"{s['quotes']}/{q3['id']}").status_code == 204

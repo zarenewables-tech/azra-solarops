@@ -47,6 +47,8 @@ from azra_api.quotes.schemas import (
 )
 
 CENT = Decimal("0.01")
+# Largest amount the quote columns (NUMERIC(14, 2)) can hold.
+MAX_AMOUNT = Decimal("999999999999.99")
 NOT_AN_ENGINEERING_APPROVAL = (
     "This is a commercial approval of scope and fee only. It is not an engineering, permit, "
     "utility, DISCOM or authority approval."
@@ -177,6 +179,8 @@ def _price(
         )
         subtotal += amount
         tax += line_tax
+        if amount > MAX_AMOUNT or subtotal + tax > MAX_AMOUNT:
+            raise _invalid(f"Line {n}: the quote total is too large.")
         out.append(
             {
                 "description": line.description,

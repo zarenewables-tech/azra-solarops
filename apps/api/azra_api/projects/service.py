@@ -298,6 +298,23 @@ def update_project(
         )
     if "client_id" in changes:
         _check_client(db, project.organization_id, changes["client_id"])
+        if changes["client_id"] != project.client_id:
+            from azra_api.quotes.models import (
+                Quote,
+                QuoteStatus,
+            )  # import cycle: quotes read projects
+
+            pending = db.scalar(
+                select(Quote.quote_number).where(
+                    Quote.project_id == project.id, Quote.status == QuoteStatus.SENT
+                )
+            )
+            if pending is not None:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    f"Quote {pending} is waiting for the client's decision. Withdraw it before "
+                    "changing the project's client.",
+                )
     if "project_manager_id" in changes:
         _check_project_manager(db, project.organization_id, changes["project_manager_id"])
     if "project_number" in changes:
