@@ -36,6 +36,7 @@ from azra_api.billing.schemas import (
     BillingOut,
     CreditIn,
     LedgerEntryOut,
+    LedgerPage,
     OrgBillingSummary,
     PlanIn,
     PlanOut,
@@ -48,7 +49,7 @@ from azra_api.identity.models import Organization, User
 from azra_api.projects.models import Project
 from azra_api.projects.service import people_by_id
 
-MAX_ENTRIES_SHOWN = 500
+LEDGER_PAGE = 200
 
 
 def _conflict(message: str) -> HTTPException:
@@ -193,6 +194,36 @@ def post_entry(
     provider_reference: str | None = None,
 ) -> CreditLedgerEntry:
     """Record one ledger entry, or return the entry already recorded under ``key``."""
+    return _post(
+        db,
+        org_id=org_id,
+        actor=actor,
+        event=event,
+        delta=delta,
+        description=description,
+        key=key,
+        project_id=project_id,
+        revision_id=revision_id,
+        subscription_id=subscription_id,
+        provider_reference=provider_reference,
+    )[0]
+
+
+def _post(
+    db: Session,
+    *,
+    org_id: uuid.UUID,
+    actor: User | None,
+    event: CreditEvent,
+    delta: int,
+    description: str,
+    key: str,
+    project_id: uuid.UUID | None = None,
+    revision_id: uuid.UUID | None = None,
+    subscription_id: uuid.UUID | None = None,
+    provider_reference: str | None = None,
+) -> tuple[CreditLedgerEntry, bool]:
+    """Like post_entry, and says whether the entry is new (False for an idempotent repeat)."""
     lock_organization(db, org_id)
     existing = db.scalar(
         select(CreditLedgerEntry).where(
@@ -201,7 +232,7 @@ def post_entry(
         )
     )
     if existing is not None:
-        return existing
+        return existing, False
     if delta == 0:
         raise _invalid("A credit entry must change the balance.")
     current = balance(db, org_id)
@@ -234,7 +265,7 @@ def post_entry(
     )
     db.add(entry)
     db.flush()
-    return entry
+    return entry, True
 
 
 def live_subscription(db: Session, org_id: uuid.UUID) -> Subscription | None:
@@ -255,12 +286,15 @@ def _charging_plan(db: Session, org_id: uuid.UUID) -> tuple[Subscription, Plan] 
 
 
 def charge_project(db: Session, project: Project, actor: User) -> CreditLedgerEntry | None:
-    """Charge the plan's credits per project the first time a project starts engineering."""
+    """Charge the plan's credits per project the first time a project starts engineering.
+
+    Returns the new charge, or None when nothing was charged now (no plan, a plan that charges
+    nothing, or the project was already charged earlier)."""
     found = _charging_plan(db, project.organization_id)
     if found is None or found[1].credits_per_project == 0:
         return None
     sub, plan = found
-    return post_entry(
+    entry, created = _post(
         db,
         org_id=project.organization_id,
         actor=actor,
@@ -271,17 +305,18 @@ def charge_project(db: Session, project: Project, actor: User) -> CreditLedgerEn
         project_id=project.id,
         subscription_id=sub.id,
     )
+    return entry if created else None
 
 
 def charge_revision(
     db: Session, project: Project, rev: DesignRevision, actor: User
 ) -> CreditLedgerEntry | None:
-    """Charge a new revision that is outside the original scope."""
+    """Charge a new revision that is outside the original scope (None if nothing was charged)."""
     found = _charging_plan(db, project.organization_id)
     if found is None or found[1].credits_per_revision == 0:
         return None
     sub, plan = found
-    return post_entry(
+    entry, created = _post(
         db,
         org_id=project.organization_id,
         actor=actor,
@@ -296,6 +331,7 @@ def charge_revision(
         revision_id=rev.id,
         subscription_id=sub.id,
     )
+    return entry if created else None
 
 
 def refund(
@@ -496,15 +532,14 @@ def subscription_out(db: Session, sub: Subscription | None) -> SubscriptionOut |
     )
 
 
-def billing(db: Session, org: Organization) -> BillingOut:
-    entries = list(
-        db.scalars(
-            select(CreditLedgerEntry)
-            .where(CreditLedgerEntry.organization_id == org.id)
-            .order_by(CreditLedgerEntry.entry_number.desc())
-            .limit(MAX_ENTRIES_SHOWN)
-        )
-    )
+def ledger_page(db: Session, org: Organization, *, before: int | None = None) -> LedgerPage:
+    """Newest entries first; ``before`` is an entry number to page back through history."""
+    limit = LEDGER_PAGE
+    stmt = select(CreditLedgerEntry).where(CreditLedgerEntry.organization_id == org.id)
+    if before is not None:
+        stmt = stmt.where(CreditLedgerEntry.entry_number < before)
+    rows = list(db.scalars(stmt.order_by(CreditLedgerEntry.entry_number.desc()).limit(limit + 1)))
+    entries = rows[:limit]
     people = people_by_id(db, {e.created_by for e in entries})
     project_ids = {e.project_id for e in entries if e.project_id}
     projects = (
@@ -528,23 +563,20 @@ def billing(db: Session, org: Organization) -> BillingOut:
         if rev_ids
         else {}
     )
-    refunded = set(
-        db.scalars(
-            select(CreditLedgerEntry.idempotency_key).where(
-                CreditLedgerEntry.organization_id == org.id,
-                CreditLedgerEntry.event_type == CreditEvent.REFUND,
+    refund_keys = {f"refund:{e.id}" for e in entries}
+    refunded = (
+        set(
+            db.scalars(
+                select(CreditLedgerEntry.idempotency_key).where(
+                    CreditLedgerEntry.organization_id == org.id,
+                    CreditLedgerEntry.idempotency_key.in_(refund_keys),
+                )
             )
         )
+        if refund_keys
+        else set()
     )
-    sub = live_subscription(db, org.id)
-    plan = db.get(Plan, sub.plan_id) if sub else None
-    return BillingOut(
-        organization_id=org.id,
-        organization_name=org.display_name,
-        registration_country=org.registration_country,
-        subscription=subscription_out(db, sub),
-        balance=balance(db, org.id),
-        charging=charging_text(plan),
+    return LedgerPage(
         entries=[
             LedgerEntryOut(
                 id=e.id,
@@ -563,6 +595,23 @@ def billing(db: Session, org: Organization) -> BillingOut:
             )
             for e in entries
         ],
+        has_more=len(rows) > limit,
+    )
+
+
+def billing(db: Session, org: Organization) -> BillingOut:
+    page = ledger_page(db, org)
+    sub = live_subscription(db, org.id)
+    plan = db.get(Plan, sub.plan_id) if sub else None
+    return BillingOut(
+        organization_id=org.id,
+        organization_name=org.display_name,
+        registration_country=org.registration_country,
+        subscription=subscription_out(db, sub),
+        balance=balance(db, org.id),
+        charging=charging_text(plan),
+        entries=page.entries,
+        has_more_entries=page.has_more,
         reconciliation=reconcile(db, org.id),
     )
 

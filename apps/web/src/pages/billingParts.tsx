@@ -1,5 +1,14 @@
-import { CREDIT_EVENT_LABELS, formatPrice, type Billing, type LedgerEntry } from "../api/billing";
+import { useState } from "react";
+
+import {
+  CREDIT_EVENT_LABELS,
+  formatPrice,
+  type Billing,
+  type LedgerEntry,
+  type LedgerPage,
+} from "../api/billing";
 import { Alert, Badge, Button } from "../components/ui";
+import { errorText } from "../components/ui/errorText";
 
 /** Plan, balance and the credit ledger, shared by the owner's page and Azra's admin page. */
 export function BillingSummary({ billing }: { billing: Billing }) {
@@ -145,6 +154,63 @@ export function LedgerTable({
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** The newest ledger page, with older pages loaded on request so every entry can be seen. */
+export function LedgerHistory({
+  billing,
+  loadOlder,
+  onRefund,
+}: {
+  billing: Billing;
+  loadOlder: (before: number) => Promise<LedgerPage>;
+  onRefund?: (entry: LedgerEntry) => void;
+}) {
+  const [older, setOlder] = useState<{ first: string; entries: LedgerEntry[]; more: boolean }>({
+    first: "",
+    entries: [],
+    more: true,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  // Older pages belong to the newest page they were loaded under; a refreshed page resets them.
+  const firstId = billing.entries[0]?.id ?? "";
+  const extra = older.first === firstId ? older : { first: firstId, entries: [], more: true };
+  const entries = [...billing.entries, ...extra.entries];
+  const hasMore = billing.has_more_entries && extra.more;
+  const last = entries[entries.length - 1];
+  const more = async () => {
+    if (!last) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const page = await loadOlder(last.entry_number);
+      setOlder({
+        first: firstId,
+        entries: [...extra.entries, ...page.entries],
+        more: page.has_more,
+      });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-2">
+      {onRefund ? (
+        <LedgerTable entries={entries} onRefund={onRefund} />
+      ) : (
+        <LedgerTable entries={entries} />
+      )}
+      {error ? <Alert tone="error">{errorText(error)}</Alert> : null}
+      {hasMore ? (
+        <Button variant="secondary" busy={busy} onClick={() => void more()}>
+          Show older entries
+        </Button>
+      ) : null}
     </div>
   );
 }

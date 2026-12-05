@@ -20,7 +20,7 @@ import {
   TextField,
 } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
-import { BillingSummary, LedgerTable, Reconciliation } from "./billingParts";
+import { BillingSummary, LedgerHistory, Reconciliation } from "./billingParts";
 
 const EMPTY_PLAN: PlanInput = {
   plan_code: "",
@@ -426,8 +426,9 @@ function OrganisationBilling({ orgId }: { orgId: string }) {
         </div>
       </form>
       <Reconciliation billing={b} />
-      <LedgerTable
-        entries={b.entries}
+      <LedgerHistory
+        billing={b}
+        loadOlder={(before) => billingApi.adminLedger(orgId, before)}
         onRefund={(e: LedgerEntry) => {
           action.mutate(() =>
             billingApi.refund(orgId, e.id, `Refund of entry ${String(e.entry_number)}`),

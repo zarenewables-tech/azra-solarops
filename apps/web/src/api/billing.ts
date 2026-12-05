@@ -68,6 +68,7 @@ export interface Billing {
   balance: number;
   charging: string;
   entries: LedgerEntry[];
+  has_more_entries: boolean;
   reconciliation: {
     ok: boolean;
     entries: number;
@@ -75,6 +76,11 @@ export interface Billing {
     balance: number;
     problems: string[];
   };
+}
+
+export interface LedgerPage {
+  entries: LedgerEntry[];
+  has_more: boolean;
 }
 
 export interface OrgBillingSummary {
@@ -104,6 +110,14 @@ export const billingApi = {
   retirePlan: (id: string) => apiPost<Plan>(`/api/v1/billing/plans/${id}/retire`),
   billing: async (orgId: string) =>
     (await apiGet<Billing>(`/api/v1/organizations/${orgId}/billing`)).data,
+  ledger: async (orgId: string, before: number) =>
+    (
+      await apiGet<LedgerPage>(
+        `/api/v1/organizations/${orgId}/billing/ledger?before=${String(before)}`,
+      )
+    ).data,
+  adminLedger: async (orgId: string, before: number) =>
+    (await apiGet<LedgerPage>(`${admin}/${orgId}/ledger?before=${String(before)}`)).data,
   organizations: async () => (await apiGet<OrgBillingSummary[]>(admin)).data,
   organization: async (orgId: string) => (await apiGet<Billing>(`${admin}/${orgId}`)).data,
   subscribe: (orgId: string, planId: string, periodStart: string) =>

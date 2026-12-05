@@ -4,7 +4,7 @@ import { billingApi } from "../api/billing";
 import { useAuth } from "../auth/authState";
 import { Alert, Card } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
-import { BillingSummary, LedgerTable, Reconciliation } from "./billingParts";
+import { BillingSummary, LedgerHistory, Reconciliation } from "./billingParts";
 
 /** APP-27 Billing & usage: plan, project credits and every credit movement. */
 export function BillingPage() {
@@ -25,7 +25,7 @@ export function BillingPage() {
       <Card title="Credit history">
         <div className="space-y-3">
           <Reconciliation billing={b} />
-          <LedgerTable entries={b.entries} />
+          <LedgerHistory billing={b} loadOlder={(before) => billingApi.ledger(orgId, before)} />
           <p className="text-xs text-slate-500">
             Entries can't be changed or deleted. Corrections and refunds appear as new entries. To
             buy credits or change your plan, contact Azra.

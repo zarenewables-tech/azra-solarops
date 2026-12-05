@@ -78,6 +78,7 @@ function billing(over: Partial<Billing> = {}): Billing {
         refunded: false,
       },
     ],
+    has_more_entries: false,
     reconciliation: { ok: true, entries: 2, total_delta: 4, balance: 4, problems: [] },
     ...over,
   };
@@ -100,6 +101,27 @@ describe("Billing page", () => {
     expect(screen.getByText("Project started engineering")).toBeInTheDocument();
     expect(screen.getByText(/2 entries add up to the balance of 4/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Refund/ })).not.toBeInTheDocument();
+  });
+
+  it("loads older ledger entries on request", async () => {
+    const all = billing().entries;
+    const [grant, charge] = all;
+    if (!grant || !charge) throw new Error("fixture");
+    const calls = mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET /api/v1/organizations/${ORG_ID}/billing`]: () =>
+        json(billing({ entries: [charge], has_more_entries: true })),
+      [`GET /api/v1/organizations/${ORG_ID}/billing/ledger`]: () =>
+        json({ entries: [grant], has_more: false }),
+    });
+    const user = userEvent.setup();
+    renderApp("/billing");
+    expect(await screen.findByText("Project started engineering")).toBeInTheDocument();
+    expect(screen.queryByText("Included with plan")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show older entries" }));
+    expect(await screen.findByText("Included with plan")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show older entries" })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith("/billing/ledger?before=2"))).toBe(true);
   });
 
   it("warns loudly when the ledger does not add up", async () => {

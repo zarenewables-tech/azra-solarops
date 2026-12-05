@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 
+from azra_api.billing import service as billing_service
 from azra_api.core.config import Settings
 
 from .conftest import Api, ApiHarness
@@ -96,6 +97,15 @@ def test_plans_are_data_and_frozen_once_offered(
     )
     assert edited.status_code == 200
     assert edited.json()["base_price"] == "1300.5"
+    engine = create_engine(api_settings.database_url.get_secret_value())
+    try:
+        with engine.begin() as conn:
+            logged = conn.execute(
+                text("SELECT details FROM audit_logs WHERE event_type = 'billing.plan_updated'")
+            ).all()
+    finally:
+        engine.dispose()
+    assert any(row[0].get("base_price") == "1300.50" for row in logged)
     assert (
         admin.put(f"{PLANS}/{s['plan']['id']}", json=plan_body(plan_code=code)).status_code == 409
     )
@@ -155,6 +165,16 @@ def test_credits_are_charged_once_and_reconciled(
     charges = [e for e in state["entries"] if e["event_type"] == "project_charge"]
     assert len(charges) == 1
     assert charges[0]["project_number"] == p1["project_number"]
+    # Only the first move to engineering reports credits used.
+    activity = owner.get(f"{base1}/activity").json()
+    to_engineering = [
+        a["details"]
+        for a in activity
+        if a["event_type"] == "project.status_changed"
+        and a["details"].get("to") == "engineering_in_progress"
+    ]
+    assert len(to_engineering) == 2
+    assert sorted(d.get("credits_used", 0) for d in to_engineering) == [0, 1]
 
     # A revision outside the original scope uses a credit; an in-scope one doesn't.
     revs = f"{base1}/design-revisions"
@@ -230,6 +250,40 @@ def test_credits_are_charged_once_and_reconciled(
                 conn.execute(text(sql))
     finally:
         engine.dispose()
+
+
+def test_ledger_pages_through_every_entry(
+    harness: ApiHarness, api_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(harness, api_settings, "bill-pages.example.com")
+    admin: Api = s["admin"]
+    for n in range(5):
+        r = admin.post(
+            f"{s['admin_org']}/credits",
+            json={
+                "event_type": "adjustment",
+                "credit_delta": 1,
+                "description": f"Synthetic correction {n}",
+                "idempotency_key": f"syn-adjust-{n}",
+            },
+        )
+        assert r.status_code == 201, r.text
+    monkeypatch.setattr(billing_service, "LEDGER_PAGE", 2)
+    first = s["owner"].get(s["billing"]).json()
+    assert [e["entry_number"] for e in first["entries"]] == [5, 4]
+    assert first["has_more_entries"] is True
+    seen = [e["entry_number"] for e in first["entries"]]
+    before = seen[-1]
+    while True:
+        page = s["owner"].get(f"{s['billing']}/ledger", params={"before": before}).json()
+        seen += [e["entry_number"] for e in page["entries"]]
+        if not page["has_more"]:
+            break
+        before = page["entries"][-1]["entry_number"]
+    assert seen == [5, 4, 3, 2, 1]
+    admin_page = admin.get(f"{s['admin_org']}/ledger", params={"before": 2}).json()
+    assert [e["entry_number"] for e in admin_page["entries"]] == [1]
+    assert admin_page["has_more"] is False
 
 
 def test_subscription_rules(harness: ApiHarness, api_settings: Settings) -> None:

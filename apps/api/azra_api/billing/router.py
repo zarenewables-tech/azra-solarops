@@ -18,6 +18,7 @@ from azra_api.billing.models import CreditEvent
 from azra_api.billing.schemas import (
     BillingOut,
     CreditIn,
+    LedgerPage,
     OrgBillingSummary,
     PlanIn,
     PlanOut,
@@ -96,8 +97,20 @@ def create_plan(body: PlanIn, request: Request, admin: PlatformAdmin, db: DbSess
 
 
 @plans_router.put("/{plan_id}", response_model=PlanOut)
-def update_plan(plan_id: uuid.UUID, body: PlanIn, admin: PlatformAdmin, db: DbSession) -> PlanOut:
+def update_plan(
+    plan_id: uuid.UUID, body: PlanIn, request: Request, admin: PlatformAdmin, db: DbSession
+) -> PlanOut:
     plan = service.update_plan(db, service.get_plan_or_404(db, plan_id), body)
+    _audit(
+        db,
+        request,
+        admin.user,
+        "billing.plan_updated",
+        None,
+        "plan",
+        plan.id,
+        {"plan_code": plan.plan_code, "version": plan.version, **body.model_dump(mode="json")},
+    )
     db.commit()
     return service.plan_out(plan)
 
@@ -148,6 +161,15 @@ def get_billing(ctx: CanRead, db: DbSession) -> BillingOut:
     return service.billing(db, ctx.organization)
 
 
+Before = Annotated[int | None, Query(ge=1, description="Entries numbered below this")]
+
+
+@org_router.get("/ledger", response_model=LedgerPage)
+def get_ledger(ctx: CanRead, db: DbSession, before: Before = None) -> LedgerPage:
+    """Every credit movement, newest first, a page at a time."""
+    return service.ledger_page(db, ctx.organization, before=before)
+
+
 # ---- Platform administration ---------------------------------------------------------------
 
 
@@ -163,6 +185,13 @@ def list_organizations(admin: PlatformAdmin, db: DbSession) -> list[OrgBillingSu
 @admin_router.get("/organizations/{org_id}", response_model=BillingOut)
 def organization_billing(org_id: uuid.UUID, admin: PlatformAdmin, db: DbSession) -> BillingOut:
     return service.billing(db, _org_or_404(db, org_id))
+
+
+@admin_router.get("/organizations/{org_id}/ledger", response_model=LedgerPage)
+def organization_ledger(
+    org_id: uuid.UUID, admin: PlatformAdmin, db: DbSession, before: Before = None
+) -> LedgerPage:
+    return service.ledger_page(db, _org_or_404(db, org_id), before=before)
 
 
 @admin_router.post(

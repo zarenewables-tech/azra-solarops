@@ -123,6 +123,11 @@ class Reconciliation(BaseModel):
     problems: list[str]
 
 
+class LedgerPage(BaseModel):
+    entries: list[LedgerEntryOut]
+    has_more: bool
+
+
 class BillingOut(BaseModel):
     organization_id: uuid.UUID
     organization_name: str
@@ -130,7 +135,8 @@ class BillingOut(BaseModel):
     subscription: SubscriptionOut | None
     balance: int
     charging: str  # plain-language rule for when credits are used
-    entries: list[LedgerEntryOut]
+    entries: list[LedgerEntryOut]  # newest page; older pages from the ledger endpoint
+    has_more_entries: bool
     reconciliation: Reconciliation
 
 
