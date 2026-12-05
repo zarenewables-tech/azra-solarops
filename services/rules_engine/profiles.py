@@ -77,6 +77,8 @@ def profile_problems(profile: DraftProfile, today: date) -> list[str]:
     for n, item in enumerate(profile.checklist_items, start=1):
         if not _text(item, "item"):
             problems.append(f"Checklist item {n} is empty.")
+        if not _text(item, "evidence"):
+            problems.append(f"Checklist item {n}: where it comes from is missing.")
     if not profile.evidence:
         problems.append("At least one evidence document or link is required.")
     for n, ev in enumerate(profile.evidence, start=1):

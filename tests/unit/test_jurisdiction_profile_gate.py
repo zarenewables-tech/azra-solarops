@@ -93,6 +93,7 @@ def test_entries_and_review_date() -> None:
     )
     for expected in (
         "Checklist item 1 is empty.",
+        "Checklist item 1: where it comes from is missing.",
         "Evidence 1: the description is missing.",
         "Evidence 1: the link or document reference is missing.",
         "Evidence 1: the date it was checked is missing.",
