@@ -28,9 +28,11 @@ from azra_api.documents.models import (
 )
 from azra_api.files.models import FileCategory, MalwareScanStatus, StoredFile
 from azra_api.files.storage import FileStorage, LocalFileStorage, build_key
+from document_engine.dxf import render_dxf
 from document_engine.model import DocumentType
 from document_engine.package import PackageInput, build_package
 from document_engine.render import render_csv, render_pdf
+from document_engine.sld import to_svg
 
 logger = logging.getLogger(__name__)
 # A worker process imports only this module: load every model so foreign keys resolve.
@@ -40,6 +42,7 @@ SCHEDULES = {
     DocumentType.EQUIPMENT_SCHEDULE,
     DocumentType.STRING_SCHEDULE,
     DocumentType.CABLE_SCHEDULE,
+    DocumentType.BOQ,
 }
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -124,6 +127,22 @@ def render_package(db: Session, storage: FileStorage, package: DocumentPackage) 
                     render_csv(doc.tables[0]),
                     keys,
                 )
+            dxf_file = svg_file = None
+            drawing = next((x.drawing for x in doc.sections if x.drawing is not None), None)
+            if drawing is not None:
+                name = _filename(tb.document_number, tb.revision_code, inp.package_number, "")
+                dxf_file = _store(
+                    db, storage, package, name + "dxf", "image/vnd.dxf", render_dxf(doc), keys
+                )
+                svg_file = _store(
+                    db,
+                    storage,
+                    package,
+                    name + "svg",
+                    "image/svg+xml",
+                    to_svg(drawing).encode("utf-8"),
+                    keys,
+                )
             db.add(
                 GeneratedDocument(
                     organization_id=package.organization_id,
@@ -140,6 +159,8 @@ def render_package(db: Session, storage: FileStorage, package: DocumentPackage) 
                     sort_order=order,
                     file_id=pdf_file.id,
                     csv_file_id=csv_file.id if csv_file else None,
+                    dxf_file_id=dxf_file.id if dxf_file else None,
+                    svg_file_id=svg_file.id if svg_file else None,
                     sha256=pdf_file.sha256,
                 )
             )

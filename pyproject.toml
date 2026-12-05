@@ -18,6 +18,7 @@ dependencies = [
   "python-multipart>=0.0.34",
   "reportlab>=5.1",
   "rq>=3.0",
+  "ezdxf>=1.4",
 ]
 
 [dependency-groups]

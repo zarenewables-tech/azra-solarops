@@ -27,7 +27,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from .model import DRAFT_STAMP, Document, TitleBlock
+from .model import BOX_H, BOX_W, DRAFT_STAMP, Document, SldDrawing, TitleBlock
 from .model import Table as DocTable
 
 # The built-in PDF fonts cover Windows-1252 only. Characters the engine uses outside that set
@@ -119,6 +119,57 @@ def _table(table: DocTable, width: float) -> list[Any]:
         )
     )
     return [t]
+
+
+def _sld_flowable(drawing: SldDrawing, max_w: float, max_h: float) -> Any:
+    """The diagram as vector graphics, scaled to fit the frame (y axis flipped for PDF)."""
+    from reportlab.graphics.shapes import Drawing, Group, PolyLine, Rect, String
+
+    scale = min(max_w / (drawing.width * mm), max_h / (drawing.height * mm), 1.0) * mm
+    h = drawing.height
+    group = Group()
+    colours = {"dc": colors.HexColor("#B45309"), "ac": colors.HexColor("#1D4ED8")}
+    fills = {
+        "array": colors.HexColor("#FEF3C7"),
+        "inverter": colors.HexColor("#E0E7FF"),
+        "node": colors.HexColor("#F1F5F9"),
+    }
+    for w in drawing.wires:
+        pts: list[float] = []
+        for x, y in w.points:
+            pts.extend([x, h - y])
+        group.add(PolyLine(pts, strokeColor=colours[w.kind], strokeWidth=0.5))
+        (x0, y0), (x1, y1) = w.points[-2], w.points[-1]
+        group.add(
+            String(
+                (x0 + x1) / 2,
+                h - ((y0 + y1) / 2 - 1.0),
+                pdf_text(w.label),
+                fontSize=2.6,
+                fillColor=colours[w.kind],
+                textAnchor="middle",
+            )
+        )
+    for b in drawing.boxes:
+        rect = Rect(b.x, h - b.y - BOX_H, BOX_W, BOX_H, rx=1.5, ry=1.5)
+        rect.fillColor = fills[b.kind]
+        rect.strokeColor = colors.black
+        rect.strokeWidth = 0.35
+        group.add(rect)
+        for n, line in enumerate(b.lines[:4]):
+            group.add(
+                String(
+                    b.x + 2,
+                    h - (b.y + 5 + n * 4.5),
+                    pdf_text(line[:40]),
+                    fontSize=3,
+                    fontName="Helvetica-Bold" if n == 0 else "Helvetica",
+                )
+            )
+    group.scale(scale, scale)
+    out = Drawing(drawing.width * scale, drawing.height * scale)
+    out.add(group)
+    return out
 
 
 def _draw_title_block(canvas: Canvas, tb: TitleBlock, width: float, margin: float) -> None:
@@ -231,6 +282,8 @@ def render_pdf(document: Document, country_code: str) -> bytes:
         story.append(_p(section.heading, _H2))
         story.extend(_p(n, _NOTICE) for n in section.notices)
         story.extend(_p(p, _BODY) for p in section.paragraphs)
+        if section.drawing is not None:
+            story.append(_sld_flowable(section.drawing, doc.width, doc.height - 30 * mm))
         if section.table is not None:
             story.extend(_table(section.table, doc.width))
     doc.build(story)

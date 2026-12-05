@@ -98,8 +98,8 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 - [x] Template engine and title block (checked/approved left blank; no seals or signatures)
 - [x] Equipment, string and cable schedules (PDF + CSV)
 - [x] Calculation report PDF; package index with revision stamp and every open gap
-- [ ] SLD data model, preview and PDF sheet (part 2)
-- [ ] BOQ from structured data; DXF proof of concept (part 2)
+- [x] SLD data model, preview and PDF sheet (part 2)
+- [x] BOQ from structured data; DXF proof of concept (part 2)
 
 **Done when:** a reviewer can generate a consistent draft package from a reference project.
 

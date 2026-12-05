@@ -3,10 +3,11 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 6 (country rule packs, part 1).** Identity and teams, clients and project
+> **Status: Sprint 7 (draft drawings and documents).** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
-> source register and versioned rule packs work. Jurisdiction profiles, drawings, documents and
-> engineer sign-off are not built yet. No rule values are shipped. See
+> source register, versioned rule packs, jurisdiction profiles and draft document packages
+> (template single-line diagram, schedules, BOQ, calculation reports, DXF export) work. QA review,
+> the customer portal and engineer sign-off are not built yet. No rule values are shipped. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
@@ -222,6 +223,11 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
   worker renders: the package index (revision stamp and every open gap), equipment, string and
   cable schedules (PDF and CSV) and a calculation report for the newest run of each module.
   Every page is marked as a draft; checked-by and approved-by stay blank. Design: ADR 0009.
+- The package also holds a **template single-line diagram** (PDF sheet, SVG preview and a DXF
+  file in millimetres with named layers) drawn from the revision's strings, inverters and cable
+  runs, and an unpriced **bill of quantities** (PDF and CSV) from structured quantities only.
+  Protection, isolators, earthing and metering are not drawn; the DXF is DXF, not DWG.
+  Design: ADR 0010.
 - Run the worker locally with `make worker` (docker compose starts a `worker` service). Set
   `JOB_BACKEND=inline` to render inside the API instead.
 

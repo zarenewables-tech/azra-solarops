@@ -38,6 +38,8 @@ class DocumentOut(BaseModel):
     template_version: str
     file_id: uuid.UUID
     csv_file_id: uuid.UUID | None
+    dxf_file_id: uuid.UUID | None
+    svg_file_id: uuid.UUID | None
     sha256: str
     approved_by: PersonRef | None
     approved_at: datetime | None

@@ -25,6 +25,8 @@ class DocumentType(StrEnum):
     STRING_SCHEDULE = "string_schedule"
     CABLE_SCHEDULE = "cable_schedule"
     CALCULATION_REPORT = "calculation_report"
+    SINGLE_LINE_DIAGRAM = "single_line_diagram"
+    BOQ = "boq"
 
 
 DOCUMENT_TITLES: dict[DocumentType, str] = {
@@ -33,6 +35,8 @@ DOCUMENT_TITLES: dict[DocumentType, str] = {
     DocumentType.STRING_SCHEDULE: "String schedule",
     DocumentType.CABLE_SCHEDULE: "Cable schedule",
     DocumentType.CALCULATION_REPORT: "Calculation report",
+    DocumentType.SINGLE_LINE_DIAGRAM: "Single-line diagram (template)",
+    DocumentType.BOQ: "Bill of quantities",
 }
 
 # Short codes used in document numbers: <project number>-<code>.
@@ -42,6 +46,8 @@ DOCUMENT_CODES: dict[DocumentType, str] = {
     DocumentType.STRING_SCHEDULE: "STS",
     DocumentType.CABLE_SCHEDULE: "CBS",
     DocumentType.CALCULATION_REPORT: "CALC",
+    DocumentType.SINGLE_LINE_DIAGRAM: "SLD",
+    DocumentType.BOQ: "BOQ",
 }
 
 
@@ -82,6 +88,55 @@ class Table(BaseModel):
     widths: list[float] = Field(default_factory=list)
 
 
+# ---- drawing geometry (millimetres), shared by the SVG, PDF and DXF outputs ----------------
+
+BOX_W, BOX_H = 62.0, 22.0
+LAYERS = {
+    "array": "PV_ARRAY",
+    "inverter": "INVERTER",
+    "node": "AC_NODE",
+    "dc": "DC_CABLE",
+    "ac": "AC_CABLE",
+    "text": "TEXT",
+}
+
+
+class Box(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    kind: str  # "array", "inverter" or "node"
+    x: float
+    y: float
+    lines: list[str]
+
+    @property
+    def layer(self) -> str:
+        return LAYERS[self.kind]
+
+
+class Wire(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    kind: str  # "dc" or "ac"
+    points: list[tuple[float, float]]
+    label: str
+
+    @property
+    def layer(self) -> str:
+        return LAYERS[self.kind]
+
+
+class SldDrawing(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    width: float
+    height: float
+    boxes: list[Box]
+    wires: list[Wire]
+    notes: list[str]
+
+
 class Section(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -89,6 +144,7 @@ class Section(BaseModel):
     paragraphs: list[str] = Field(default_factory=list)
     notices: list[str] = Field(default_factory=list)
     table: Table | None = None
+    drawing: SldDrawing | None = None
 
 
 class Document(BaseModel):

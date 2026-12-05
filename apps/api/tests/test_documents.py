@@ -60,9 +60,11 @@ def test_package_generates_documents_from_a_snapshot(inline: ApiHarness) -> None
     project_number = s["project"]["project_number"]
     assert numbers == [
         f"{project_number}-IDX",
+        f"{project_number}-SLD",
         f"{project_number}-EQS",
         f"{project_number}-STS",
         f"{project_number}-CBS",
+        f"{project_number}-BOQ",
         f"{project_number}-CALC-PV-STRINGS",
     ]
     assert all(d["issue_status"] == "draft" and d["approved_by"] is None for d in pkg["documents"])
@@ -75,7 +77,14 @@ def test_package_generates_documents_from_a_snapshot(inline: ApiHarness) -> None
     pdf = owner.get(f"{files_url(s)}/{index['file_id']}/download")
     assert pdf.status_code == 200
     assert pdf.content.startswith(b"%PDF")
-    schedule = pkg["documents"][2]
+    sld = pkg["documents"][1]
+    dxf = owner.get(f"{files_url(s)}/{sld['dxf_file_id']}/download")
+    assert dxf.status_code == 200
+    assert b"SECTION" in dxf.content
+    svg = owner.get(f"{files_url(s)}/{sld['svg_file_id']}/download")
+    assert svg.content.startswith(b"<svg")
+    assert b"<script" not in svg.content
+    schedule = pkg["documents"][3]
     csv = owner.get(f"{files_url(s)}/{schedule['csv_file_id']}/download")
     assert csv.status_code == 200
     assert "Modules / string" in csv.content.decode("utf-8-sig")
@@ -144,7 +153,7 @@ def test_worker_renders_a_queued_package(harness: ApiHarness, api_settings: Sett
     finally:
         engine.dispose()
     done = s["owner"].get(f"{s['rbase']}/document-packages/{pkg['id']}").json()
-    assert (done["status"], len(done["documents"])) == ("ready", 4)
+    assert (done["status"], len(done["documents"])) == ("ready", 6)
 
 
 def test_unreachable_queue_fails_visibly(

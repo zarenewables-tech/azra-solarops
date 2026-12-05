@@ -1,0 +1,223 @@
+"""Template single-line diagram from structured design data (blueprint 9.3, 19.1; ADR 0010).
+
+One geometry model feeds every output (SVG preview, PDF sheet, DXF), so the drawing always
+shows the same data as the schedules. The diagram is a template, not a finished SLD: it shows
+string groups, inverters and the cable runs entered on the revision, labelled with their data.
+Protection devices, isolators, earthing and metering are not drawn; the notes say so.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+from .model import BOX_H, BOX_W, Box, SldDrawing, Wire
+from .package import PackageInput
+
+SLD_VERSION = "1.0.0"
+
+# Layout in millimetres on the drawing.
+COL_GAP = 40.0
+ROW_GAP = 8.0
+MARGIN = 10.0
+
+NOTES = [
+    "Template single-line diagram generated from the design revision's structured data.",
+    "Not shown: protection devices, isolators, earthing and bonding, metering and utility"
+    " interface equipment. The responsible engineer must complete and check the diagram.",
+    "AC connection points are drawn from the cable runs' from/to labels as entered.",
+]
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def _cable_label(tag: str, cable: str, length_m: str | None) -> str:
+    parts = [tag]
+    if cable:
+        parts.append(cable.split(",")[0])
+    if length_m:
+        parts.append(f"{length_m} m")
+    return " / ".join(parts)
+
+
+def build_sld(inp: PackageInput) -> SldDrawing:
+    """Lay out string groups (column 0), inverters (column 1) and AC nodes (columns 2+)."""
+    notes = list(NOTES)
+    col_x = [MARGIN + n * (BOX_W + COL_GAP) for n in range(8)]
+
+    # Column 1: one box per inverter that has strings, plus any inverter in the equipment list.
+    inverters: dict[str, list[str]] = {}
+    tags: dict[str, str] = {}
+    for e in inp.equipment:
+        if e.equipment_type == "inverter":
+            label = " ".join(x for x in (e.tag, e.manufacturer, e.model) if x)
+            qty = f" x{e.quantity}" if e.quantity and e.quantity > 1 else ""
+            inverters[label] = [e.tag or "Inverter", f"{e.manufacturer} {e.model}{qty}".strip()]
+            if e.tag:
+                tags[_norm(e.tag)] = label
+    groups: dict[str, list[tuple[int, int, int, str]]] = defaultdict(list)
+    for s in inp.strings:
+        groups[s.inverter].append(
+            (s.mppt_number, s.modules_per_string, s.parallel_string_count, s.module)
+        )
+        inverters.setdefault(s.inverter, [s.inverter, ""])
+    if not inverters:
+        notes.append("No inverter is recorded on this revision.")
+    if not inp.strings:
+        notes.append("No strings are recorded on this revision.")
+
+    boxes: list[Box] = []
+    wires: list[Wire] = []
+    row = 0
+    inverter_box: dict[str, Box] = {}
+    for inv_label in sorted(inverters):
+        strings = sorted(groups.get(inv_label, []))
+        first_row = row
+        arrays: list[Box] = []
+        for mppt, per_string, parallel, module in strings:
+            y = MARGIN + row * (BOX_H + ROW_GAP)
+            array = Box(
+                id=f"array-{row}",
+                kind="array",
+                x=col_x[0],
+                y=y,
+                lines=[
+                    f"PV strings - MPPT {mppt}",
+                    f"{parallel} x {per_string} modules",
+                    module,
+                ],
+            )
+            boxes.append(array)
+            arrays.append(array)
+            row += 1
+        span = max(row - first_row, 1)
+        inv_y = MARGIN + (first_row + (span - 1) / 2) * (BOX_H + ROW_GAP)
+        inv = Box(
+            id=f"inv-{len(inverter_box)}",
+            kind="inverter",
+            x=col_x[1],
+            y=inv_y,
+            lines=[*inverters[inv_label], "Inverter"],
+        )
+        inverter_box[inv_label] = inv
+        boxes.append(inv)
+        wires.extend(_link(a, inv, "dc", "DC strings") for a in arrays)
+        row = max(row, first_row + 1)
+
+    # AC side: nodes named by cable run labels, placed by distance from an inverter.
+    ac_runs = [c for c in inp.cables if c.phase != "dc"]
+    node_col: dict[str, int] = {}
+    node_name: dict[str, str] = {}
+    by_label = {_norm(lbl): box for lbl, box in inverter_box.items()}
+    for key, label in tags.items():
+        if label in inverter_box:
+            by_label[key] = inverter_box[label]
+
+    def endpoint(label: str) -> str:
+        return _norm(label) or "(not entered)"
+
+    for c in ac_runs:
+        for lbl in (c.from_label, c.to_label):
+            node_name.setdefault(endpoint(lbl), lbl or "(not entered)")
+    for key in node_name:
+        if key in by_label:
+            node_col[key] = 1
+    changed = True
+    while changed:
+        changed = False
+        for c in sorted(ac_runs, key=lambda c: c.tag):
+            a, b = endpoint(c.from_label), endpoint(c.to_label)
+            if a in node_col and b not in node_col:
+                node_col[b] = min(node_col[a] + 1, len(col_x) - 1)
+                changed = True
+    for key in node_name:
+        node_col.setdefault(key, 2)
+    rows_in_col: dict[int, int] = defaultdict(int)
+    node_box: dict[str, Box] = dict(by_label)
+    for key in sorted(node_name, key=lambda k: (node_col[k], k)):
+        if key in node_box:
+            continue
+        col = node_col[key]
+        r = rows_in_col[col]
+        rows_in_col[col] += 1
+        node_box[key] = Box(
+            id=f"node-{col}-{r}",
+            kind="node",
+            x=col_x[col],
+            y=MARGIN + r * (BOX_H + ROW_GAP),
+            lines=[node_name[key], "As entered on cable runs"],
+        )
+        boxes.append(node_box[key])
+    for c in sorted(ac_runs, key=lambda c: c.tag):
+        src, dst = node_box[endpoint(c.from_label)], node_box[endpoint(c.to_label)]
+        wires.append(_link(src, dst, "ac", _cable_label(c.tag, c.cable, c.one_way_length_m)))
+    starts_at_inverter = any(
+        endpoint(c.from_label) in by_label or endpoint(c.to_label) in by_label for c in ac_runs
+    )
+    if ac_runs and not starts_at_inverter:
+        notes.append("No AC cable run starts at an inverter tag; AC runs are drawn on their own.")
+
+    width = max((b.x for b in boxes), default=MARGIN) + BOX_W + MARGIN
+    height = max((b.y for b in boxes), default=MARGIN) + BOX_H + MARGIN
+    return SldDrawing(width=width, height=height, boxes=boxes, wires=wires, notes=notes)
+
+
+def _link(a: Box, b: Box, kind: str, label: str) -> Wire:
+    """Orthogonal connector from the right edge of ``a`` to the left edge of ``b``."""
+    if b.x <= a.x:  # a loop or backwards link: drop below and come back
+        y0, y1 = a.y + BOX_H, b.y + BOX_H
+        low = max(y0, y1) + ROW_GAP / 2
+        pts = [
+            (a.x + BOX_W / 2, y0),
+            (a.x + BOX_W / 2, low),
+            (b.x + BOX_W / 2, low),
+            (b.x + BOX_W / 2, y1),
+        ]
+        return Wire(kind=kind, points=pts, label=label)
+    x0, y0 = a.x + BOX_W, a.y + BOX_H / 2
+    x1, y1 = b.x, b.y + BOX_H / 2
+    mid = (x0 + x1) / 2
+    return Wire(kind=kind, points=[(x0, y0), (mid, y0), (mid, y1), (x1, y1)], label=label)
+
+
+def to_svg(drawing: SldDrawing) -> str:
+    """SVG preview (millimetre user units). Text is escaped; no scripts or external links."""
+    from xml.sax.saxutils import escape
+
+    stroke = {"dc": "#b45309", "ac": "#1d4ed8"}
+    fill = {"array": "#fef3c7", "inverter": "#e0e7ff", "node": "#f1f5f9"}
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {drawing.width:.1f} '
+        f'{drawing.height:.1f}" width="{drawing.width:.1f}mm" height="{drawing.height:.1f}mm" '
+        'font-family="Helvetica, Arial, sans-serif" role="img" '
+        'aria-label="Template single-line diagram">'
+    ]
+    for w in drawing.wires:
+        pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in w.points)
+        out.append(
+            f'<polyline points="{pts}" fill="none" stroke="{stroke[w.kind]}" stroke-width="0.5"/>'
+        )
+        lx, ly = _label_point(w)
+        out.append(
+            f'<text x="{lx:.1f}" y="{ly:.1f}" font-size="2.6" fill="{stroke[w.kind]}" '
+            f'text-anchor="middle">{escape(w.label)}</text>'
+        )
+    for b in drawing.boxes:
+        out.append(
+            f'<rect x="{b.x:.1f}" y="{b.y:.1f}" width="{BOX_W}" height="{BOX_H}" rx="1.5" '
+            f'fill="{fill[b.kind]}" stroke="#0f172a" stroke-width="0.35"/>'
+        )
+        for n, line in enumerate(b.lines[:4]):
+            weight = ' font-weight="bold"' if n == 0 else ""
+            out.append(
+                f'<text x="{b.x + 2:.1f}" y="{b.y + 5 + n * 4.5:.1f}" font-size="3"{weight}>'
+                f"{escape(line[:40])}</text>"
+            )
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+def _label_point(w: Wire) -> tuple[float, float]:
+    (x0, y0), (x1, y1) = w.points[-2], w.points[-1]
+    return (x0 + x1) / 2, (y0 + y1) / 2 - 1.0

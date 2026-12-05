@@ -142,7 +142,7 @@ jobs:
             [ "$state" = "generating" ] || break
             sleep 2
           done
-          python3 -c "import json; p=json.load(open('pkg.json')); assert p['status']=='ready', p; assert len(p['documents'])==4, p"
+          python3 -c "import json; p=json.load(open('pkg.json')); assert p['status']=='ready', p; assert len(p['documents'])==6, p"
           doc=$(python3 -c "import json; print(json.load(open('pkg.json'))['documents'][0]['file_id'])")
           curl --fail --silent --show-error -b "$jar" \
             "http://localhost:8080/api/v1/organizations/$org/projects/$project/files/$doc/download" -o index.pdf
