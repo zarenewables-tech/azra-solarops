@@ -1,4 +1,4 @@
-import { Navigate } from "react-router";
+import { Link, Navigate } from "react-router";
 
 import { useAuth } from "../auth/authState";
 import { SystemStatus } from "../components/SystemStatus";
@@ -33,6 +33,38 @@ export function DashboardPage() {
   if (!me || !membership) return null;
   // Client users work only in the client portal.
   if (can("portal.read")) return <Navigate to="/portal" replace />;
+  const shortcuts = [
+    {
+      to: "/projects",
+      label: "Projects",
+      text: "Intake, design revisions, calculations, document packages, QA and client review.",
+      show: can("projects.read"),
+    },
+    {
+      to: "/clients",
+      label: "Clients",
+      text: "Client companies and contacts. Client users are invited from the Team page.",
+      show: can("clients.read"),
+    },
+    {
+      to: "/equipment",
+      label: "Equipment library",
+      text: "Modules and inverters with datasheet ratings, checked by an engineer.",
+      show: can("equipment.read"),
+    },
+    {
+      to: "/rules",
+      label: "Standards & rules",
+      text: "Verified rule packs and jurisdiction profiles. None are active until reviewed.",
+      show: true,
+    },
+    {
+      to: "/team",
+      label: "Team",
+      text: "Members, roles and invitations.",
+      show: can("members.read"),
+    },
+  ];
   const org = membership.organization;
   return (
     <>
@@ -55,13 +87,25 @@ export function DashboardPage() {
           <div>
             <dt className="text-slate-500">Defaults</dt>
             <dd className="font-medium">
-              {org.default_currency} · {org.default_unit_system} · {org.timezone}
+              {org.default_currency} ·{" "}
+              {org.default_unit_system === "metric" ? "Metric" : "Imperial"} · {org.timezone}
             </dd>
           </div>
         </dl>
-        <p className="mt-4 text-sm text-slate-600">
-          Projects, clients and engineering tools arrive in the next releases.
-        </p>
+      </Card>
+      <Card title="Where to start">
+        <ul className="grid gap-3 text-sm sm:grid-cols-2">
+          {shortcuts
+            .filter((s) => s.show)
+            .map((s) => (
+              <li key={s.to} className="rounded-md border border-slate-200 p-3">
+                <Link to={s.to} className="font-medium underline">
+                  {s.label}
+                </Link>
+                <p className="mt-1 text-slate-600">{s.text}</p>
+              </li>
+            ))}
+        </ul>
       </Card>
       <SystemStatus />
       <EngineeringNotice />

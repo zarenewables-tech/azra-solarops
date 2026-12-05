@@ -4,22 +4,22 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from azra_api.cables.schemas import CableRunOut
+from azra_api.core.decimals import PlainDecimal
 from azra_api.design.models import ChangeSource, EquipmentSource, RevisionStatus
 from azra_api.equipment.models import EquipmentType, VerificationStatus
 from azra_api.projects.models import ServicePhase
 
 Text500 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-Kilowatts = Annotated[Decimal, Field(gt=0, le=10_000_000, max_digits=13, decimal_places=3)]
-Volts = Annotated[Decimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
-Hertz = Annotated[Decimal, Field(gt=0, le=1_000, max_digits=6, decimal_places=3)]
-Celsius = Annotated[Decimal, Field(ge=-100, le=150, max_digits=7, decimal_places=3)]
+Kilowatts = Annotated[PlainDecimal, Field(gt=0, le=10_000_000, max_digits=13, decimal_places=3)]
+Volts = Annotated[PlainDecimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
+Hertz = Annotated[PlainDecimal, Field(gt=0, le=1_000, max_digits=6, decimal_places=3)]
+Celsius = Annotated[PlainDecimal, Field(ge=-100, le=150, max_digits=7, decimal_places=3)]
 
 
 class PersonRef(BaseModel):
@@ -76,13 +76,13 @@ class PvConfigurationIn(BaseModel):
 
 
 class PvConfigurationOut(BaseModel):
-    target_dc_capacity_kw: Decimal | None
-    target_ac_capacity_kw: Decimal | None
+    target_dc_capacity_kw: PlainDecimal | None
+    target_ac_capacity_kw: PlainDecimal | None
     phase_type: ServicePhase
-    ac_voltage_v: Decimal | None
-    frequency_hz: Decimal | None
-    design_min_cell_temp_c: Decimal | None
-    design_max_cell_temp_c: Decimal | None
+    ac_voltage_v: PlainDecimal | None
+    frequency_hz: PlainDecimal | None
+    design_min_cell_temp_c: PlainDecimal | None
+    design_max_cell_temp_c: PlainDecimal | None
     temperature_source: str | None
     design_notes: str | None
 
@@ -148,9 +148,9 @@ class StringIn(BaseModel):
     orientation_group: (
         Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | None
     ) = None
-    tilt_degrees: Annotated[Decimal, Field(ge=0, le=90, max_digits=5, decimal_places=2)] | None = (
-        None
-    )
+    tilt_degrees: (
+        Annotated[PlainDecimal, Field(ge=0, le=90, max_digits=5, decimal_places=2)] | None
+    ) = None
     notes: Text500 | None = None
 
 
@@ -163,9 +163,9 @@ class StringUpdate(BaseModel):
     orientation_group: (
         Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | None
     ) = None
-    tilt_degrees: Annotated[Decimal, Field(ge=0, le=90, max_digits=5, decimal_places=2)] | None = (
-        None
-    )
+    tilt_degrees: (
+        Annotated[PlainDecimal, Field(ge=0, le=90, max_digits=5, decimal_places=2)] | None
+    ) = None
     notes: Text500 | None = None
 
 
@@ -179,7 +179,7 @@ class StringOut(BaseModel):
     modules_per_string: int
     parallel_string_count: int
     orientation_group: str | None
-    tilt_degrees: Decimal | None
+    tilt_degrees: PlainDecimal | None
     notes: str | None
 
 

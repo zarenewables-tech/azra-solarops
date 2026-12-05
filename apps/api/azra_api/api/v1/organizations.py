@@ -24,6 +24,7 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.orm import aliased
 
 from azra_api.api.deps import MailerDep, RateLimiterDep
+from azra_api.audit import describe
 from azra_api.audit import service as audit
 from azra_api.audit.models import AuditLog
 from azra_api.core.clock import utcnow
@@ -327,7 +328,7 @@ def list_audit_logs(
 ) -> list[AuditLogOut]:
     actor = aliased(User)
     query = (
-        select(AuditLog, actor.email_normalized)
+        select(AuditLog, actor.email_normalized, actor.full_name)
         .outerjoin(actor, actor.id == AuditLog.actor_user_id)
         .where(AuditLog.organization_id == ctx.organization.id)
     )
@@ -351,10 +352,13 @@ def list_audit_logs(
             event_type=log.event_type,
             actor_user_id=log.actor_user_id,
             actor_email=email,
+            actor_name=name,
+            summary=describe.summary(log.event_type, log.details or {}),
+            detail_lines=describe.detail_lines(log.details or {}),
             target_type=log.target_type,
             target_id=log.target_id,
             details=log.details,
             created_at=log.created_at,
         )
-        for log, email in rows
+        for log, email, name in rows
     ]

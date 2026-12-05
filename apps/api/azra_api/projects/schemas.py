@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from azra_api.core.decimals import PlainDecimal
 from azra_api.identity.models import UnitSystem
 from azra_api.identity.schemas import check_timezone
 from azra_api.projects.models import (
@@ -43,11 +43,11 @@ ProjectNumber = Annotated[
 Currency = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
 PostalCode = Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
 # Data-entry guards only (catch typos such as a missing decimal point); not engineering limits.
-Latitude = Annotated[Decimal, Field(ge=-90, le=90, max_digits=9, decimal_places=6)]
-Longitude = Annotated[Decimal, Field(ge=-180, le=180, max_digits=9, decimal_places=6)]
-Volts = Annotated[Decimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
-Hertz = Annotated[Decimal, Field(gt=0, le=1_000, max_digits=6, decimal_places=3)]
-Kilowatts = Annotated[Decimal, Field(gt=0, le=10_000_000, max_digits=13, decimal_places=3)]
+Latitude = Annotated[PlainDecimal, Field(ge=-90, le=90, max_digits=9, decimal_places=6)]
+Longitude = Annotated[PlainDecimal, Field(ge=-180, le=180, max_digits=9, decimal_places=6)]
+Volts = Annotated[PlainDecimal, Field(gt=0, le=1_000_000, max_digits=12, decimal_places=3)]
+Hertz = Annotated[PlainDecimal, Field(gt=0, le=1_000, max_digits=6, decimal_places=3)]
+Kilowatts = Annotated[PlainDecimal, Field(gt=0, le=10_000_000, max_digits=13, decimal_places=3)]
 
 InitialStatus = Literal["lead", "intake"]
 
@@ -162,8 +162,8 @@ class ProjectSummary(BaseModel):
     city_county: str | None
     status: ProjectStatus
     priority: Priority
-    target_dc_capacity_kw: Decimal | None
-    target_ac_capacity_kw: Decimal | None
+    target_dc_capacity_kw: PlainDecimal | None
+    target_ac_capacity_kw: PlainDecimal | None
     project_manager: PersonRef | None
     due_date: date | None
     wizard_step: int
@@ -188,7 +188,7 @@ class IndiaAuthorityDetails(BaseModel):
     serc: Text200 | None = None
     consumer_category: Text120 | None = None
     sanctioned_demand_value: (
-        Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3)] | None
+        Annotated[PlainDecimal, Field(gt=0, max_digits=12, decimal_places=3)] | None
     ) = None
     sanctioned_demand_unit: Literal["kW", "kVA"] | None = None
     # Selected by the project team; never inferred from the state (blueprint 4.2).
@@ -382,17 +382,17 @@ class ProjectOut(BaseModel):
     district: str | None
     state_region: str | None
     postal_code: str | None
-    latitude: Decimal | None
-    longitude: Decimal | None
+    latitude: PlainDecimal | None
+    longitude: PlainDecimal | None
     utility_or_discom: str | None
     ahj_name: str | None
 
     grid_connection: GridConnection
-    service_voltage_v: Decimal | None
+    service_voltage_v: PlainDecimal | None
     service_phase: ServicePhase
-    frequency_hz: Decimal | None
-    target_dc_capacity_kw: Decimal | None
-    target_ac_capacity_kw: Decimal | None
+    frequency_hz: PlainDecimal | None
+    target_dc_capacity_kw: PlainDecimal | None
+    target_ac_capacity_kw: PlainDecimal | None
     existing_service_notes: str | None
     equipment_intake: EquipmentIntake
 

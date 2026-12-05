@@ -9,16 +9,30 @@ Protection devices, isolators, earthing and metering are not drawn; the notes sa
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterator
+from itertools import count
 
-from .model import BOX_H, BOX_W, Box, SldDrawing, Wire
+from .model import (
+    BOX_H,
+    BOX_TEXT_CHAR_W,
+    BOX_W,
+    LABEL_CHAR_W,
+    LABEL_H,
+    Box,
+    SldDrawing,
+    Wire,
+    fit_text,
+)
 from .package import PackageInput
 
-SLD_VERSION = "1.0.0"
+# 1.1.0: wider column gap; box text and wire labels fitted; labels placed without overlaps.
+SLD_VERSION = "1.1.0"
 
 # Layout in millimetres on the drawing.
-COL_GAP = 40.0
+COL_GAP = 56.0
 ROW_GAP = 8.0
 MARGIN = 10.0
+SIDE_OFFSET = 6.0  # same-column links run this far right of the boxes
 
 NOTES = [
     "Template single-line diagram generated from the design revision's structured data.",
@@ -158,14 +172,84 @@ def build_sld(inp: PackageInput) -> SldDrawing:
     if ac_runs and not starts_at_inverter:
         notes.append("No AC cable run starts at an inverter tag; AC runs are drawn on their own.")
 
-    width = max((b.x for b in boxes), default=MARGIN) + BOX_W + MARGIN
-    height = max((b.y for b in boxes), default=MARGIN) + BOX_H + MARGIN
-    return SldDrawing(width=width, height=height, boxes=boxes, wires=wires, notes=notes)
+    boxes = [_fit_box(b) for b in boxes]
+    wires = _place_labels(wires, boxes)
+    width = (
+        max(
+            [b.x + BOX_W for b in boxes]
+            + [w.label_x + len(w.label) * LABEL_CHAR_W / 2 for w in wires],
+            default=MARGIN,
+        )
+        + MARGIN
+    )
+    height = max(
+        [b.y + BOX_H for b in boxes]
+        + [max(y for _, y in w.points) for w in wires]
+        + [w.label_y + 1.0 for w in wires],
+        default=MARGIN,
+    )
+    return SldDrawing(width=width, height=height + MARGIN, boxes=boxes, wires=wires, notes=notes)
+
+
+def _fit_box(b: Box) -> Box:
+    lines = [fit_text(line, BOX_W - 4, BOX_TEXT_CHAR_W) for line in b.lines[:4]]
+    return b.model_copy(update={"lines": lines})
+
+
+Rect = tuple[float, float, float, float]  # x0, y0, x1, y1
+
+
+def _overlaps(a: Rect, b: Rect) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _place_labels(wires: list[Wire], boxes: list[Box]) -> list[Wire]:
+    """Give every wire label a spot clear of the boxes and of the labels already placed.
+
+    A label sits in the gap between the two columns it joins, just above the wire where it
+    leaves its source; if that is taken, above the wire where it reaches its target; then the
+    layout steps upwards until it finds a free spot.
+    """
+    taken: list[Rect] = [(b.x, b.y, b.x + BOX_W, b.y + BOX_H) for b in boxes]
+    placed: list[Wire] = []
+    for w in wires:
+        (x0, y0), (x1, y1) = w.points[0], w.points[-1]
+        label = fit_text(w.label, COL_GAP - 4 - SIDE_OFFSET, LABEL_CHAR_W)
+        half = len(label) * LABEL_CHAR_W / 2
+        if x0 == x1 and w.points[1][0] > x0:  # same column: beside the vertical run
+            cx, rows = w.points[1][0] + 1.0 + half, [(y0 + y1) / 2 + LABEL_H / 2]
+        elif x0 == w.points[1][0]:  # a loop: leaves downwards, runs below the boxes
+            cx, rows = (w.points[1][0] + w.points[2][0]) / 2, [w.points[1][1] + LABEL_H]
+        else:
+            cx, rows = (x0 + x1) / 2, [y0 - 1.0, y1 - 1.0]
+        for y in _label_rows(rows):
+            rect = (cx - half, y - LABEL_H + 0.6, cx + half, y + 0.6)
+            if not any(_overlaps(rect, t) for t in taken):
+                break
+        taken.append(rect)
+        placed.append(w.model_copy(update={"label": label, "label_x": cx, "label_y": y}))
+    return placed
+
+
+def _label_rows(rows: list[float]) -> Iterator[float]:
+    """Preferred rows, then upwards while inside the drawing, then downwards without limit.
+    There are only finitely many boxes and labels, so a free row is always found."""
+    yield from rows
+    n = 1
+    while rows[0] - n * LABEL_H >= LABEL_H:
+        yield rows[0] - n * LABEL_H
+        n += 1
+    yield from (rows[0] + n * LABEL_H for n in count(1))
 
 
 def _link(a: Box, b: Box, kind: str, label: str) -> Wire:
     """Orthogonal connector from the right edge of ``a`` to the left edge of ``b``."""
-    if b.x <= a.x:  # a loop or backwards link: drop below and come back
+    if b.x == a.x:  # same column: out of the right edges and along the side of the column
+        side = a.x + BOX_W + SIDE_OFFSET
+        ya, yb = a.y + BOX_H / 2, b.y + BOX_H / 2
+        pts = [(a.x + BOX_W, ya), (side, ya), (side, yb), (b.x + BOX_W, yb)]
+        return Wire(kind=kind, points=pts, label=label)
+    if b.x < a.x:  # a loop or backwards link: drop below and come back
         y0, y1 = a.y + BOX_H, b.y + BOX_H
         low = max(y0, y1) + ROW_GAP / 2
         pts = [
@@ -209,10 +293,12 @@ def to_svg(drawing: SldDrawing) -> str:
         out.append(
             f'<polyline points="{pts}" fill="none" stroke="{stroke[w.kind]}" stroke-width="0.5"/>'
         )
-        lx, ly = _label_point(w)
+    # Labels after every wire, with a white halo, so no wire is drawn across a label.
+    for w in drawing.wires:
         out.append(
-            f'<text x="{lx:.1f}" y="{ly:.1f}" font-size="2.6" fill="{stroke[w.kind]}" '
-            f'text-anchor="middle">{escape(w.label)}</text>'
+            f'<text x="{w.label_x:.1f}" y="{w.label_y:.1f}" font-size="2.6" '
+            f'fill="{stroke[w.kind]}" text-anchor="middle" paint-order="stroke" '
+            f'stroke="#ffffff" stroke-width="0.8">{escape(w.label)}</text>'
         )
     for b in drawing.boxes:
         out.append(
@@ -223,7 +309,7 @@ def to_svg(drawing: SldDrawing) -> str:
             weight = ' font-weight="bold"' if n == 0 else ""
             out.append(
                 f'<text x="{b.x + 2:.1f}" y="{b.y + 5 + n * 4.5:.1f}" font-size="3"{weight}>'
-                f"{escape(line[:40])}</text>"
+                f"{escape(line)}</text>"
             )
     for n, note in enumerate(drawing.notes):
         out.append(
@@ -232,8 +318,3 @@ def to_svg(drawing: SldDrawing) -> str:
         )
     out.append("</svg>")
     return "\n".join(out)
-
-
-def _label_point(w: Wire) -> tuple[float, float]:
-    (x0, y0), (x1, y1) = w.points[-2], w.points[-1]
-    return (x0 + x1) / 2, (y0 + y1) / 2 - 1.0

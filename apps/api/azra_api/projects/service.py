@@ -11,6 +11,7 @@ from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.orm import Session
 
 from azra_api.audit import service as audit
+from azra_api.audit.describe import field_label
 from azra_api.clients.models import Client
 from azra_api.core.clock import utcnow
 from azra_api.files.models import StoredFile
@@ -200,7 +201,9 @@ def record_activity(
             organization_id=project.organization_id,
             target_type="project",
             target_id=project.id,
-            details=details,
+            # The activity sentence travels with the audit record, so the audit log reads as
+            # plain sentences.
+            details={**(details or {}), "summary": summary[:300]},
             ip_address=ip,
         )
 
@@ -355,7 +358,7 @@ def _check_datasheets(db: Session, project: Project, equipment: EquipmentIntake)
 
 
 def _label(field: str) -> str:
-    return field.removesuffix("_w").removesuffix("_id").replace("_", " ")
+    return field_label(field.replace("_capacity_w", "_capacity_kw"))
 
 
 # ---- Authority / jurisdiction --------------------------------------------------------------
