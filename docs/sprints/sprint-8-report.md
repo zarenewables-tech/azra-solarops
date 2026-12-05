@@ -63,3 +63,52 @@ snapshotted by SHA-256 so a package keeps the logo it was made with. Migration
 
 The two Azra rule administrators are recorded in the project's onboarding note (outside the
 repository, as it holds contact details); they are granted at the pilot deployment.
+
+# Part 2 — Client portal, comments and client decisions
+
+Design: ADR 0013. Status: **part 2 done in software.**
+
+## What works
+
+- **Client users**: inviting a Client Admin or Client Viewer asks which client company they
+  belong to. They see only the **Client portal**: no internal projects, files, equipment or
+  rules pages (the API refuses them with 403).
+- **Share for client review** (owners, admins, project managers) from the project page. Only a
+  revision approved in internal review can be shared; the client's users get an email with the
+  portal link.
+- **Portal**: the client sees their own company's shared projects, downloads the PDF, CSV and
+  DXF files of the shared package, and a notice that the documents are not issued and that a
+  client decision is not a permit, utility, DISCOM or authority approval.
+- **Comments** on the package or a document, with an optional location note and replies.
+  The project team can reply, add internal-only notes and resolve comments.
+- **Decision**: the Client Admin accepts or requests a revision (a description is required) and
+  confirms the statement shown. The person who shared it gets an email. Withdrawing a share
+  hides it from the client.
+- Isolation tested: another client company of the same organisation, another organisation, and
+  internal users can't reach the portal data; downloads are limited to the shared files.
+- Checked in a real browser: owner shares R0, client admin downloads a PDF, comments, requests a
+  revision; the team sees the comment and the decision.
+
+## Database migration
+
+`migrations/versions/20261205_0012_client_reviews_comments_and_client_users.py` (revision
+`9c1e4b7d2a58`, follows `7d3e5a9b2c41`): `client_id` on memberships and invitations with a
+`NOT VALID` check, `client_reviews`, `comments`, two protect triggers. Old client memberships
+without a client are suspended. Upgrade, downgrade and re-upgrade run on PostgreSQL 17;
+`alembic check` reports no drift.
+
+## Tests (actual results)
+
+- `uv run pytest`: 291 passed, 1 skipped (no signed golden cases). New
+  `apps/api/tests/test_portal.py`: share, comment, accept; request changes; withdraw and
+  re-share; client isolation; invitation rules; database locks. `test_roles.py` updated.
+- `npm test`: 68 passed (new: portal list, revision request, viewer read-only, empty state,
+  sharing from the project page, client invitation).
+- ruff, ruff format, mypy --strict, eslint, prettier, tsc, vite build: clean.
+
+## Gaps
+
+- Client users can't upload files or invite colleagues yet.
+- Sharing and client decisions don't change the project status automatically.
+- Issued packages, filling the title block's checked/approved names and version compare are
+  part 3.

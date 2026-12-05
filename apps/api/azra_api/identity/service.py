@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from azra_api.audit import service as audit
+from azra_api.clients.models import Client, ClientStatus
 from azra_api.core.clock import utcnow
 from azra_api.core.config import Settings
 from azra_api.core.email import Mailer, OutgoingEmail
@@ -30,7 +31,7 @@ from azra_api.identity.models import (
     User,
     UserStatus,
 )
-from azra_api.identity.roles import ROLE_LABELS, Role
+from azra_api.identity.roles import CLIENT_ROLES, ROLE_LABELS, Role
 from azra_api.identity.sessions import revoke_all_sessions
 
 # Suggested organisation defaults by registration country. The owner can change all of them in
@@ -227,6 +228,34 @@ def _check_can_assign(actor_role: Role, role: Role) -> None:
         )
 
 
+def _check_client_link(
+    db: Session, org_id: uuid.UUID, role: Role, client_id: uuid.UUID | None
+) -> Client | None:
+    """Client roles need one active client company of this organisation; internal roles none."""
+    if role not in CLIENT_ROLES:
+        if client_id is not None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "Only Client Admin and Client Viewer users are linked to a client company.",
+            )
+        return None
+    if client_id is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Choose the client company this client user belongs to.",
+        )
+    client = db.scalar(
+        select(Client).where(
+            Client.id == client_id,
+            Client.organization_id == org_id,
+            Client.status == ClientStatus.ACTIVE,
+        )
+    )
+    if client is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Client not found.")
+    return client
+
+
 def create_invitation(
     db: Session,
     mailer: Mailer,
@@ -238,9 +267,11 @@ def create_invitation(
     email: str,
     role: Role,
     ip: str,
+    client_id: uuid.UUID | None = None,
 ) -> tuple[Invitation, bool]:
     email_n = normalize_email(email)
     _check_can_assign(actor_role, role)
+    client = _check_client_link(db, org.id, role, client_id)
     if _active_member_by_email(db, org.id, email_n) is not None:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "This person is already a member of the organisation."
@@ -260,6 +291,7 @@ def create_invitation(
         organization_id=org.id,
         email_normalized=email_n,
         role=role,
+        client_id=client.id if client else None,
         token_hash=hash_token(token),
         invited_by=actor.id,
         expires_at=now + timedelta(hours=settings.invite_ttl_hours),
@@ -273,7 +305,7 @@ def create_invitation(
         organization_id=org.id,
         target_type="invitation",
         target_id=invitation.id,
-        details={"role": role.value},
+        details={"role": role.value, "client_id": str(client.id) if client else None},
         ip_address=ip,
     )
     db.commit()
@@ -284,7 +316,9 @@ def create_invitation(
             subject=f"You're invited to {org.display_name} on Azra SolarOps",
             text=(
                 f"{actor.full_name} invited you to join {org.display_name} on Azra SolarOps "
-                f"as {ROLE_LABELS[role]}.\n\n"
+                f"as {ROLE_LABELS[role]}"
+                + (f" for {client.company_name}" if client else "")
+                + ".\n\n"
                 f"Accept the invitation within {settings.invite_ttl_hours // 24} days:\n\n"
                 f"{link}\n\nIf you were not expecting this, you can ignore this email.\n"
             ),
@@ -365,6 +399,7 @@ def accept_invitation(
             organization_id=invitation.organization_id,
             user_id=user.id,
             role=invitation.role,
+            client_id=invitation.client_id,
             status=MembershipStatus.ACTIVE,
             invited_by=invitation.invited_by,
             accepted_at=now,
@@ -473,6 +508,14 @@ def update_member(
     before = {"role": target.role.value, "status": target.status.value}
     if role is not None:
         _check_can_assign(actor_role, role)
+        if (role in CLIENT_ROLES) != (target.role in CLIENT_ROLES) or (
+            role in CLIENT_ROLES and target.client_id is None
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "A client user cannot become an internal user, or the other way round. "
+                "Remove the member and send a new invitation instead.",
+            )
     leaving_owner = target.role == Role.ORG_OWNER and (
         (role is not None and role != Role.ORG_OWNER)
         or (member_status is not None and member_status != MembershipStatus.ACTIVE)

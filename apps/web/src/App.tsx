@@ -10,6 +10,7 @@ import { EquipmentPage } from "./pages/EquipmentPage";
 import { InvitePage } from "./pages/InvitePage";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordResetPages";
+import { PortalPage, PortalProjectPage } from "./pages/PortalPages";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { JurisdictionProfilePage } from "./pages/JurisdictionProfilePage";
@@ -41,6 +42,8 @@ export function App() {
       <Route path="/invite" element={<InvitePage />} />
       <Route element={<AppLayout />}>
         <Route index element={<DashboardPage />} />
+        <Route path="portal" element={<PortalPage />} />
+        <Route path="portal/projects/:projectId" element={<PortalProjectPage />} />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/new" element={<NewProjectPage />} />
         <Route path="projects/:projectId" element={<ProjectDetailPage />} />

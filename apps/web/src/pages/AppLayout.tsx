@@ -74,9 +74,15 @@ export function AppLayout() {
         </div>
         {membership ? (
           <nav aria-label="Main" className="mx-auto flex max-w-6xl flex-wrap gap-1 px-4 pb-2">
-            <NavLink to="/" end className={navClass}>
-              Dashboard
-            </NavLink>
+            {can("portal.read") ? (
+              <NavLink to="/portal" className={navClass}>
+                Client portal
+              </NavLink>
+            ) : (
+              <NavLink to="/" end className={navClass}>
+                Dashboard
+              </NavLink>
+            )}
             {can("projects.read") ? (
               <NavLink to="/projects" className={navClass}>
                 Projects
@@ -97,9 +103,11 @@ export function AppLayout() {
                 Cable tables
               </NavLink>
             ) : null}
-            <NavLink to="/rules" className={navClass}>
-              Standards &amp; rules
-            </NavLink>
+            {can("portal.read") ? null : (
+              <NavLink to="/rules" className={navClass}>
+                Standards &amp; rules
+              </NavLink>
+            )}
             {can("members.read") ? (
               <NavLink to="/team" className={navClass}>
                 Team

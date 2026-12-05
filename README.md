@@ -3,11 +3,11 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 8 (QA review, part 1).** Identity and teams, clients and project
+> **Status: Sprint 8 (QA review and client portal, parts 1 and 2).** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
 > (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
-> review with checker and approving-engineer sign-off work. The customer portal and issued
+> review with checker and approving-engineer sign-off, and the client review portal work. Issued
 > packages are not built yet. No rule values are shipped. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
@@ -239,6 +239,15 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
   and signs the check; an approving engineer then approves the revision. Nobody can check or
   approve their own submission, and owners and admins can't approve. Approval is an internal
   record only: it is not a permit, interconnection or authority approval. Design: ADR 0011.
+
+## Client review portal (Sprint 8)
+
+- Invite client users as **Client Admin** or **Client Viewer** and choose their client company.
+  They see only the **Client portal**, with their own company's projects.
+- On the project page, **Client review** shares a revision approved in internal review. The
+  client downloads the documents, comments, and a Client Admin accepts them or requests a
+  revision. A client decision is the client's review record only: it is not a permit, utility,
+  DISCOM or authority approval. Design: ADR 0013.
 
 ## Logo and title block
 

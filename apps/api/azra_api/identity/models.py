@@ -87,10 +87,17 @@ class User(UUIDPrimaryKey, Timestamps, Base):
     )
 
 
+# A client user belongs to exactly one client company; an internal user to none (ADR 0013).
+# The constraint is added NOT VALID by migration 0012 so that rows created before Sprint 8 do not
+# block the upgrade; every new or changed row is checked.
+CLIENT_LINK_CHECK = "(role IN ('client_admin', 'client_viewer')) = (client_id IS NOT NULL)"
+
+
 class OrganizationMembership(UUIDPrimaryKey, Timestamps, Base):
     __tablename__ = "organization_memberships"
     __table_args__ = (
         UniqueConstraint("organization_id", "user_id", name="uq_membership_org_user"),
+        CheckConstraint(CLIENT_LINK_CHECK, name="client_link"),
     )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
@@ -100,6 +107,9 @@ class OrganizationMembership(UUIDPrimaryKey, Timestamps, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
     role: Mapped[Role] = mapped_column(_enum(Role, "org_role"))
+    client_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("clients.id", ondelete="RESTRICT"), index=True
+    )
     status: Mapped[MembershipStatus] = mapped_column(
         _enum(MembershipStatus, "membership_status"), default=MembershipStatus.ACTIVE
     )
@@ -114,12 +124,16 @@ class OrganizationMembership(UUIDPrimaryKey, Timestamps, Base):
 
 class Invitation(UUIDPrimaryKey, Timestamps, Base):
     __tablename__ = "invitations"
+    __table_args__ = (CheckConstraint(CLIENT_LINK_CHECK, name="client_link"),)
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT"), index=True
     )
     email_normalized: Mapped[str] = mapped_column(String(320), index=True)
     role: Mapped[Role] = mapped_column(_enum(Role, "invitation_role"))
+    client_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("clients.id", ondelete="RESTRICT")
+    )
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     invited_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")

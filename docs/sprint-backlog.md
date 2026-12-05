@@ -106,7 +106,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 ## Sprint 8 — QA, comments and customer portal
 
 - [x] QA checklist templates (blueprint 19.4); findings; sign-off with identity/role/revision (part 1, ADR 0011)
-- [ ] Customer invite and secure portal; comments; revision requests
+- [x] Customer invite and secure portal; comments; revision requests (part 2, ADR 0013)
 - [ ] Immutable issued packages and version compare
 
 **Done when:** a client can review a package and request revision without email/file confusion.

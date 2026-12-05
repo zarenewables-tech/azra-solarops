@@ -9,6 +9,7 @@ from azra_api.documents import models as document_models
 from azra_api.equipment import models as equipment_models
 from azra_api.files import models as file_models
 from azra_api.identity import models as identity_models
+from azra_api.portal import models as portal_models
 from azra_api.projects import models as project_models
 from azra_api.reviews import models as review_models
 from azra_api.rules import models as rule_models
@@ -23,6 +24,7 @@ __all__ = [
     "equipment_models",
     "file_models",
     "identity_models",
+    "portal_models",
     "project_models",
     "review_models",
     "rule_models",
