@@ -71,6 +71,20 @@ def source_out(src: StandardsSource, who: dict[uuid.UUID, PersonRef]) -> SourceO
     )
 
 
+def cited_by_issued_pack(db: Session, src: StandardsSource) -> bool:
+    """True when a pack that is no longer a draft cites ``src``. Its metadata is then part of
+    that pack's frozen content and must not change."""
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(RulePackRule)
+            .join(RulePack, RulePack.id == RulePackRule.rule_pack_id)
+            .where(RulePackRule.source_id == src.id, RulePack.status != PackStatus.DRAFT)
+        )
+        or 0
+    ) > 0
+
+
 def get_source_or_404(db: Session, source_id: uuid.UUID) -> StandardsSource:
     src = db.get(StandardsSource, source_id)
     if src is None:
@@ -225,6 +239,9 @@ def detail(db: Session, pack: RulePack) -> PackOut:
         },
     )
     draft = draft_of(pack, rules, sources)
+    frozen = {
+        str(item["rule_id"]): str(item["source"]) for item in (pack.content or {}).get("rules", [])
+    }
     rule_outs = [
         RuleOut(
             id=r.id,
@@ -236,6 +253,7 @@ def detail(db: Session, pack: RulePack) -> PackOut:
             if r.source_id and r.source_id in sources
             else None,
             source_clause_reference=r.source_clause_reference,
+            frozen_source=frozen.get(str(r.id)),
             test_cases=r.test_cases,
             test_case_reference=r.test_case_reference,
             test_results=[_case_out(c) for c in gate.run_cases(d)],

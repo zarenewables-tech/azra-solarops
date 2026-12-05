@@ -182,6 +182,12 @@ def set_source_status(
 ) -> SourceOut:
     """Verify (edition, amendments and access confirmed), supersede, or reopen a source."""
     src = service.get_source_or_404(db, source_id)
+    if body.status == SourceStatus.REGISTERED and service.cited_by_issued_pack(db, src):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "A pack under review, published or retired cites this source, so its metadata"
+            " cannot change. Register the new edition as a separate source.",
+        )
     src.status = body.status
     src.verification_note = body.note
     if body.status == SourceStatus.VERIFIED:

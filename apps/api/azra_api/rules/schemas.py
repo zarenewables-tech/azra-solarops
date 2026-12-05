@@ -179,6 +179,8 @@ class RuleOut(BaseModel):
     parameters: dict[str, Any]
     source: SourceOut | None
     source_clause_reference: str
+    # The source and clause exactly as frozen at approval (None until the pack is published).
+    frozen_source: str | None
     test_cases: list[dict[str, Any]]
     test_case_reference: str
     test_results: list[CaseResultOut]

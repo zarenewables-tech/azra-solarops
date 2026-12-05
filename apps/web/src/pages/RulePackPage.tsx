@@ -457,7 +457,11 @@ function RuleRow({ pack, rule, editable }: { pack: Pack; rule: Rule; editable: b
         <span className="font-medium">{rule.title}</span>
         <span className="font-mono">{describeParameters(rule)}</span>
       </div>
+      {rule.frozen_source ? (
+        <p className="text-slate-700">As approved: {rule.frozen_source}</p>
+      ) : null}
       <p className="text-slate-700">
+        {rule.frozen_source ? "Register entry now: " : ""}
         {rule.source ? rule.source.label : "No source linked"}
         {rule.source_clause_reference ? ` — ${rule.source_clause_reference}` : ""}
         {rule.source && rule.source.status !== "verified" ? (

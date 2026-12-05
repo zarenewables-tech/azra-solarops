@@ -77,6 +77,7 @@ export interface Rule {
   parameters: Record<string, unknown>;
   source: StandardsSource | null;
   source_clause_reference: string;
+  frozen_source: string | null;
   test_cases: TestCase[];
   test_case_reference: string;
   test_results: CaseResult[];

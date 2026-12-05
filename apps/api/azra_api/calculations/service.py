@@ -327,6 +327,16 @@ def _sha256(snapshot: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical(snapshot).encode()).hexdigest()
 
 
+def input_snapshot(inp: BaseModel) -> dict[str, Any]:
+    """The stored and hashed form of a calculation input. ``rule_pack`` is left out when no
+    pack is selected, so runs stored before rule packs existed (calculation version 1.0.0,
+    which had only ``rule_pack_id: null``) keep the same hash and are not reported as stale."""
+    snapshot = inp.model_dump(mode="json")
+    if snapshot.get("rule_pack", ...) is None:
+        del snapshot["rule_pack"]
+    return snapshot
+
+
 def current_input_sha256(db: Session, rev: DesignRevision, module_key: str) -> str | None:
     module = MODULES.get(module_key)
     if module is None:  # pragma: no cover - every stored key is registered
@@ -336,7 +346,7 @@ def current_input_sha256(db: Session, rev: DesignRevision, module_key: str) -> s
         inp = module.input_model.model_validate(raw)
     except ValidationError:
         return None
-    return _sha256(inp.model_dump(mode="json"))
+    return _sha256(input_snapshot(inp))
 
 
 def run_module(
@@ -364,7 +374,7 @@ def run_module(
     errors: list[str] = []
     try:
         inp = module.input_model.model_validate(raw)
-        snapshot = inp.model_dump(mode="json")
+        snapshot = input_snapshot(inp)
         output = module.calculate(inp)
     except ValidationError as exc:
         snapshot = json.loads(_canonical(raw))  # keep what was attempted, for traceability

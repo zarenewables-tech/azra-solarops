@@ -199,6 +199,15 @@ def test_publish_gate_and_independent_approval(harness: ApiHarness, api_settings
     assert len(pub["content_sha256"]) == 64
     assert pub["test_report"][0]["cases"][0]["passed"] is True
     assert viewer.get(f"/api/v1/rules/packs/{pid}").json()["status"] == "published"
+    assert (
+        pub["rules"][0]["frozen_source"] == "SYNTHETIC publisher — SYN-1, 2000 — SYNTHETIC clause 0"
+    )
+    # The cited source's metadata is now part of the frozen pack: it cannot be reopened.
+    r = a.post(
+        f"/api/v1/admin/standards-sources/{unverified}/status",
+        json={"status": "registered", "note": "edit edition"},
+    )
+    assert r.status_code == 409
     assert [p["id"] for p in viewer.get("/api/v1/rules/packs?country=IN").json()] == [pid]
 
     # Published packs are locked, in the API and in the database.
@@ -250,6 +259,12 @@ def test_project_run_records_the_rule_pack(harness: ApiHarness, api_settings: Se
 
     run = owner.post(f"{s['rbase']}/calculations/pv-strings").json()
     assert run["rule_pack_id"] is None
+    no_pack = owner.get(f"{s['rbase']}/calculations/{run['id']}").json()
+    # Without a pack the snapshot has the 1.0.0 shape (rule_pack_id only), so runs stored
+    # before rule packs existed keep their hash and are not reported as changed.
+    assert "rule_pack" not in no_pack["input_snapshot"]
+    assert no_pack["input_snapshot"]["rule_pack_id"] is None
+    assert no_pack["inputs_changed_since"] is False
     assert checks_by_key(run)["mppt_operating_current"]["status"] == "NOT CHECKED"
 
     r = owner.put(f"{project_url}/rule-pack", json={"rule_pack_id": us_pack["id"], "confirm": True})
