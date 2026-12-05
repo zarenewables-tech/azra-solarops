@@ -149,6 +149,9 @@ def test_file_permissions_and_csrf(harness: ApiHarness) -> None:
     assert qa.get(url).status_code == 200
     assert qa.get(f"{url}/{f['id']}/download").status_code == 200
     assert qa.upload(url, "x.pdf", PDF_BYTES, {"category": "other"}).status_code == 403
+    # A checker may upload review evidence, and only that.
+    assert qa.upload(url, "e.pdf", PDF_BYTES, {"category": "qa_evidence"}).status_code == 201
+    assert viewer.upload(url, "e.pdf", PDF_BYTES, {"category": "qa_evidence"}).status_code == 403
     assert cad.upload(url, "x.pdf", PDF_BYTES, {"category": "other"}).status_code == 201
     assert viewer.get(url).status_code == 403
     assert viewer.get(f"{url}/{f['id']}/download").status_code == 403

@@ -105,7 +105,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 ## Sprint 8 — QA, comments and customer portal
 
-- [ ] QA checklist templates (blueprint 19.4); findings; sign-off with identity/role/revision
+- [x] QA checklist templates (blueprint 19.4); findings; sign-off with identity/role/revision (part 1, ADR 0011)
 - [ ] Customer invite and secure portal; comments; revision requests
 - [ ] Immutable issued packages and version compare
 
@@ -144,7 +144,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 - [ ] Cable sizing shows ampacity source, derating, allowable ampacity and VD (S5)
 - [ ] Cable size cannot be approved without ampacity table / installation conditions (S5)
 - [ ] SLD consistent with structured equipment and string data (S7)
-- [ ] Checker can reject a revision and create findings (S8)
+- [x] Checker can reject a revision and create findings (S8)
 - [ ] Revision creates new immutable calculation and document version (S3, S7)
 - [ ] Customer can comment/approve without seeing other customers' projects (S1, S8)
 - [ ] Package includes revision, project identity, document index, country-pack label (S7)

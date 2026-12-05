@@ -60,6 +60,10 @@ const PROJECT_ADMIN: Permission[] = [
   "calculations.run",
   "documents.read",
   "documents.generate",
+  "qa.read",
+  "qa.templates_manage",
+  "review.submit",
+  "findings.resolve",
 ];
 
 const PERMS: Record<string, Permission[]> = {
@@ -99,6 +103,9 @@ const PERMS: Record<string, Permission[]> = {
     "calculations.run",
     "documents.read",
     "documents.generate",
+    "qa.read",
+    "review.submit",
+    "findings.resolve",
   ],
   cad_designer: [
     "members.read",
@@ -113,6 +120,26 @@ const PERMS: Record<string, Permission[]> = {
     "calculations.read",
     "documents.read",
     "documents.generate",
+    "qa.read",
+    "findings.resolve",
+  ],
+  qa_checker: [
+    "members.read",
+    "org.read",
+    "clients.read",
+    "projects.read",
+    "files.read",
+    "jurisdiction.acknowledge",
+    "rule_pack.select",
+    "equipment.read",
+    "equipment.verify",
+    "design.read",
+    "calculations.read",
+    "calculations.run",
+    "documents.read",
+    "documents.generate",
+    "qa.read",
+    "qa.check",
   ],
   client_viewer: ["org.read"],
 };

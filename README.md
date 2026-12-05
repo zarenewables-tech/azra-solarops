@@ -3,11 +3,12 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 7 (draft drawings and documents).** Identity and teams, clients and project
+> **Status: Sprint 8 (QA review, part 1).** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
-> (template single-line diagram, schedules, BOQ, calculation reports, DXF export) work. QA review,
-> the customer portal and engineer sign-off are not built yet. No rule values are shipped. See
+> (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
+> review with checker and approving-engineer sign-off work. The customer portal and issued
+> packages are not built yet. No rule values are shipped. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
@@ -231,3 +232,10 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
 - Run the worker locally with `make worker` (docker compose starts a `worker` service). Set
   `JOB_BACKEND=inline` to render inside the API instead.
 
+## Internal QA review (Sprint 8)
+
+- On a design revision, **Submit for review** sends it, with its newest draft package, to an
+  independent checker. The checker records a result for each checklist item, raises findings,
+  and signs the check; an approving engineer then approves the revision. Nobody can check or
+  approve their own submission, and owners and admins can't approve. Approval is an internal
+  record only: it is not a permit, interconnection or authority approval. Design: ADR 0011.

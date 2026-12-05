@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { DocumentPackage, PackageSummary } from "../api/documents";
 import type { Revision, RevisionSummary, RunDetail } from "../api/equipment";
+import type { Review, ReviewState } from "../api/reviews";
 import { makeProject, PID, UNVERIFIED } from "../test/projectFixture";
 import { ORG_ID, json, makeMe, mockApi, renderApp } from "../test/utils";
 
@@ -518,5 +519,193 @@ describe("Draft document package", () => {
     expect(
       screen.queryByRole("button", { name: "Generate draft package" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("Internal QA review", () => {
+  // SYNTHETIC TEST FIXTURE — not design data.
+  const statement =
+    "I have checked revision R0 as shown in draft package 1 and record this decision under my own name. This is an internal engineering review record. It is not a permit, interconnection or authority approval, and it does not issue documents to the client.";
+  const base: ReviewState = {
+    revision_id: "r-0",
+    revision_code: "R0",
+    revision_status: "draft",
+    approved_by: null,
+    approved_at: null,
+    reviews: [],
+    findings: [],
+    open_findings: 0,
+    submit_blockers: [],
+    check_blockers: ["No review is waiting for the checker."],
+    approval_blockers: ["The independent check has not been signed yet."],
+    check_statement: statement,
+    approval_statement: statement,
+  };
+  const review: Review = {
+    id: "rv-1",
+    review_number: 1,
+    status: "in_check",
+    submitted_by: { id: "u-9", full_name: "Dev Designer" },
+    submitted_at: "2026-12-05T00:00:00Z",
+    submission_note: "Ready for check",
+    document_package_id: "pkg-1",
+    package_number: 1,
+    content_sha256: "a".repeat(64),
+    template_name: "Baseline QA checklist (blueprint 19.4)",
+    template_version: 1,
+    items: [
+      {
+        id: "i-1",
+        position: 1,
+        item_key: "project_inputs",
+        title: "Project inputs complete and consistent",
+        guidance: "",
+        result: "NOT CHECKED",
+        note: "",
+        evidence_file_id: null,
+        checked_by: null,
+        checked_at: null,
+      },
+    ],
+    signoffs: [],
+    closed_at: null,
+  };
+
+  function routes(state: () => ReviewState, extra: Record<string, () => Response> = {}) {
+    const r0 = makeRevision();
+    return {
+      "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET ${proj}`]: () => json(makeProject()),
+      [`GET ${revs}`]: () => json([summaryOf(r0)]),
+      [`GET ${revs}/r-0`]: () => json(r0),
+      [`GET ${revs}/r-0/calculations`]: () => json([]),
+      [`GET ${revs}/r-0/document-packages`]: () => json([]),
+      [`GET ${revs}/r-0/review`]: () => json(state()),
+      [`GET /api/v1/organizations/${ORG_ID}/equipment/models`]: () => json([]),
+      [`GET /api/v1/organizations/${ORG_ID}/members`]: () => json([]),
+      ...extra,
+    };
+  }
+
+  function card() {
+    const c = screen.getByRole("heading", { name: "Internal QA review" }).closest("section");
+    if (!c) throw new Error("no card");
+    return within(c);
+  }
+
+  it("explains why a revision can't be submitted yet", async () => {
+    const blocked = {
+      ...base,
+      submit_blockers: [
+        "Generate a draft document package first: reviewers sign against a package.",
+      ],
+    };
+    mockApi(routes(() => blocked));
+    renderApp(`/projects/${PID}/design`);
+    expect(await screen.findByText(/Generate a draft document package first/)).toBeInTheDocument();
+    expect(card().getByRole("button", { name: "Submit for review" })).toBeDisabled();
+    expect(
+      card().getByText(/not a permit, interconnection or authority approval/),
+    ).toBeInTheDocument();
+  });
+
+  it("submits a revision for review", async () => {
+    let state: ReviewState = base;
+    const calls = mockApi(
+      routes(() => state, {
+        [`POST ${revs}/r-0/review/submit`]: () => {
+          state = { ...base, revision_status: "in_review", reviews: [review] };
+          return json(state, 201);
+        },
+      }),
+    );
+    renderApp(`/projects/${PID}/design`);
+    await userEvent.type(await screen.findByLabelText("Note for the checker"), "Ready for check");
+    await userEvent.click(card().getByRole("button", { name: "Submit for review" }));
+    expect(await screen.findByText("Waiting for checker")).toBeInTheDocument();
+    const post = calls.find((c) => c.url.endsWith("/review/submit"));
+    expect(post?.body).toEqual({ note: "Ready for check" });
+    // The owner is not a checker: no checklist controls and no sign-off form.
+    expect(card().queryByRole("button", { name: "Sign check" })).not.toBeInTheDocument();
+    expect(card().getByText(/Project inputs complete and consistent/)).toBeInTheDocument();
+  });
+
+  it("lets a checker record results and sign only after confirming the statement", async () => {
+    const me = makeMe("qa_checker", "QA / Checker Engineer");
+    let state: ReviewState = {
+      ...base,
+      revision_status: "in_review",
+      reviews: [review],
+      check_blockers: ["1 checklist item(s) are NOT CHECKED."],
+    };
+    const calls = mockApi({
+      ...routes(() => state, {
+        [`POST ${proj}/files`]: () => json({ id: "f-ev" }, 201),
+        [`PUT ${revs}/r-0/review/rv-1/items/i-1`]: () => {
+          const first = review.items[0];
+          if (!first) throw new Error("no item");
+          const item = { ...first, result: "PASS" as const, checked_by: me.user };
+          state = { ...state, reviews: [{ ...review, items: [item] }], check_blockers: [] };
+          return json(state);
+        },
+        [`POST ${revs}/r-0/review/rv-1/signoffs`]: () => {
+          state = {
+            ...state,
+            reviews: [
+              {
+                ...review,
+                status: "checked",
+                signoffs: [
+                  {
+                    id: "so-1",
+                    review_type: "check",
+                    reviewer: { id: "u-1", full_name: "Asha Rao" },
+                    reviewer_role: "QA / Checker Engineer",
+                    decision: "approved",
+                    comments: "",
+                    statement,
+                    revision_code: "R0",
+                    document_package_id: "pkg-1",
+                    content_sha256: "a".repeat(64),
+                    signed_at: "2026-12-05T01:00:00Z",
+                  },
+                ],
+              },
+            ],
+          };
+          return json(state, 201);
+        },
+      }),
+      "GET /api/v1/auth/me": () => json(me),
+    });
+    renderApp(`/projects/${PID}/design`);
+    expect(
+      await screen.findByText(/Approval is not possible yet: 1 checklist item/),
+    ).toBeInTheDocument();
+    await userEvent.selectOptions(card().getByLabelText("Result"), "PASS");
+    const evidence = new File(["%PDF-1.7 synthetic"], "markup.pdf", { type: "application/pdf" });
+    await userEvent.upload(card().getByLabelText("Evidence file (optional)"), evidence);
+    await userEvent.click(card().getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(card().queryByText(/Approval is not possible yet/)).not.toBeInTheDocument();
+    });
+    const signBtn = card().getByRole("button", { name: "Sign check" });
+    expect(signBtn).toBeDisabled();
+    await userEvent.click(card().getByLabelText(statement));
+    await userEvent.click(signBtn);
+    expect(await screen.findByText("Checked, waiting for approval")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/items/i-1"))?.body).toEqual({
+      result: "PASS",
+      note: "",
+      evidence_file_id: "f-ev",
+    });
+    const signed = calls.find((c) => c.url.endsWith("/signoffs"));
+    expect(signed?.body).toEqual({
+      review_type: "check",
+      decision: "approved",
+      comments: "",
+      confirm: true,
+    });
+    expect(card().getByText(/check/, { selector: "li" })).toHaveTextContent("Asha Rao");
   });
 });

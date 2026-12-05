@@ -29,6 +29,8 @@ class FileCategory(StrEnum):
     NOTES = "notes"
     CERTIFICATE_EVIDENCE = "certificate_evidence"
     CABLE_TABLE_SOURCE = "cable_table_source"
+    # Evidence a checker or designer attaches to a checklist item or finding (Sprint 8).
+    QA_EVIDENCE = "qa_evidence"
     # Written only by the document engine; never accepted as an upload category.
     GENERATED_DOCUMENT = "generated_document"
     OTHER = "other"

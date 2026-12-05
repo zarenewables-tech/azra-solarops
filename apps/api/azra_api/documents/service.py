@@ -330,6 +330,16 @@ def snapshot_sha256(snapshot: dict[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+# Snapshot keys that describe the request rather than the design. Two snapshots with the same
+# content fingerprint show the same design, project identity, jurisdiction, rule pack and runs.
+_REQUEST_KEYS = frozenset({"package_number", "generated_by", "issue_date", "revision_status"})
+
+
+def content_sha256(snapshot: dict[str, Any]) -> str:
+    """Fingerprint of what a package shows, ignoring who asked for it and when (ADR 0011)."""
+    return snapshot_sha256({k: v for k, v in snapshot.items() if k not in _REQUEST_KEYS})
+
+
 def get_package_or_404(db: Session, rev: DesignRevision, package_id: uuid.UUID) -> DocumentPackage:
     package = db.scalar(
         select(DocumentPackage).where(

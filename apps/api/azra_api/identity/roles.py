@@ -50,6 +50,12 @@ class Permission(StrEnum):
     CALCULATIONS_RUN = "calculations.run"
     DOCUMENTS_READ = "documents.read"
     DOCUMENTS_GENERATE = "documents.generate"
+    QA_READ = "qa.read"
+    QA_TEMPLATES_MANAGE = "qa.templates_manage"
+    REVIEW_SUBMIT = "review.submit"
+    QA_CHECK = "qa.check"
+    FINDINGS_RESOLVE = "findings.resolve"
+    REVIEW_APPROVE = "review.approve"
 
 
 ROLE_LABELS: dict[Role, str] = {
@@ -146,6 +152,17 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
         Role.QA_CHECKER,
         Role.APPROVING_ENGINEER,
     },
+    Permission.QA_READ: INTERNAL_ROLES,
+    Permission.QA_TEMPLATES_MANAGE: _ADMINS,
+    # Submitting asks for a review; it approves nothing.
+    Permission.REVIEW_SUBMIT: _ADMINS | {Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER},
+    # Independent checking (blueprint 6): checklist results, findings and the check sign-off.
+    # The service also refuses a checker who submitted the round.
+    Permission.QA_CHECK: frozenset({Role.QA_CHECKER, Role.APPROVING_ENGINEER}),
+    Permission.FINDINGS_RESOLVE: _ADMINS
+    | {Role.PROJECT_MANAGER, Role.DESIGN_ENGINEER, Role.CAD_DESIGNER},
+    # Final internal technical sign-off: approving engineers only, never by management role.
+    Permission.REVIEW_APPROVE: frozenset({Role.APPROVING_ENGINEER}),
 }
 
 

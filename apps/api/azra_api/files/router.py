@@ -31,7 +31,7 @@ from azra_api.files.models import FileCategory, MalwareScanStatus, StoredFile
 from azra_api.files.storage import FileStorage, get_storage
 from azra_api.identity.deps import AppSettings, DbSession, OrgContext, require_permission
 from azra_api.identity.models import User
-from azra_api.identity.roles import Permission
+from azra_api.identity.roles import Permission, has_permission
 from azra_api.projects import service as projects
 from azra_api.projects.schemas import PersonRef
 
@@ -40,7 +40,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/organizations/{org_id}/projects/{project_id}/files", tags=["files"])
 
 CanReadFiles = Annotated[OrgContext, Depends(require_permission(Permission.FILES_READ))]
-CanUpload = Annotated[OrgContext, Depends(require_permission(Permission.FILES_UPLOAD))]
 StorageDep = Annotated[FileStorage, Depends(get_storage)]
 
 _CHUNK = 1024 * 1024
@@ -155,7 +154,7 @@ def list_files(
 def upload_file(
     project_id: uuid.UUID,
     request: Request,
-    ctx: CanUpload,
+    ctx: CanReadFiles,
     db: DbSession,
     settings: AppSettings,
     storage: StorageDep,
@@ -165,6 +164,12 @@ def upload_file(
     description: Annotated[str | None, Form(max_length=300)] = None,
     supersedes_file_id: Annotated[uuid.UUID | None, Form()] = None,
 ) -> FileOut:
+    # Checkers may upload QA evidence only (Sprint 8); everything else needs files.upload.
+    role = ctx.membership.role
+    if not has_permission(role, Permission.FILES_UPLOAD) and not (
+        category == FileCategory.QA_EVIDENCE and has_permission(role, Permission.QA_CHECK)
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your role does not allow this action.")
     limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
     if category == FileCategory.GENERATED_DOCUMENT:
         raise HTTPException(

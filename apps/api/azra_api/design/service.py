@@ -112,6 +112,17 @@ def require_draft(rev: DesignRevision) -> None:
         )
 
 
+def require_not_in_review(rev: DesignRevision) -> None:
+    """Results are frozen while a revision is reviewed, approved or issued: the reviewers sign
+    against one package, and a new run would change what that package shows."""
+    if rev.status in (RevisionStatus.IN_REVIEW, RevisionStatus.APPROVED, RevisionStatus.ISSUED):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Revision {rev.revision_code} is {rev.status.value.replace('_', ' ')}: its "
+            "calculation results are frozen. Start a new revision to run calculations again.",
+        )
+
+
 def _snapshots(db: Session, rev: DesignRevision) -> list[ProjectEquipmentSnapshot]:
     return list(
         db.scalars(
@@ -206,11 +217,15 @@ def create_revision(
             "Choose why this revision is needed (client, AHJ, utility, engineer, equipment "
             "substitution or site change).",
         )
-    if latest.status not in (RevisionStatus.DRAFT, RevisionStatus.SUPERSEDED):  # pragma: no cover
-        raise HTTPException(status.HTTP_409_CONFLICT, "The latest revision is under review.")
+    if latest.status == RevisionStatus.IN_REVIEW:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Revision {latest.revision_code} is under review. Wait for the review decision "
+            "before starting a new revision.",
+        )
     old_config = _configuration(db, latest)
     old_snapshots = _snapshots(db, latest)
-    if latest.status == RevisionStatus.DRAFT:
+    if latest.status in (RevisionStatus.DRAFT, RevisionStatus.APPROVED):
         latest.status = RevisionStatus.SUPERSEDED
         latest.superseded_at = utcnow()
         db.flush()
