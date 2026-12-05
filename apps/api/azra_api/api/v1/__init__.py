@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from azra_api.api.v1 import auth, health, invitations, organizations
+from azra_api.billing import invoice_router as invoices
 from azra_api.billing import router as billing
 from azra_api.cables import router as cables
 from azra_api.calculations import router as calculations
@@ -42,6 +43,9 @@ router.include_router(rules.admin_router)
 router.include_router(billing.plans_router)
 router.include_router(billing.org_router)
 router.include_router(billing.admin_router)
+router.include_router(invoices.org_router)
+router.include_router(invoices.admin_router)
+router.include_router(invoices.webhook_router)
 router.include_router(quotes.tax_router)
 router.include_router(quotes.org_router)
 router.include_router(quotes.project_router)

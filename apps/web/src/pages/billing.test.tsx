@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Billing, Plan } from "../api/billing";
 import { ORG_ID, json, makeMe, mockApi, renderApp } from "../test/utils";
@@ -92,6 +92,7 @@ describe("Billing page", () => {
   it("shows the plan, balance and every ledger entry", async () => {
     mockApi({
       "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET /api/v1/organizations/${ORG_ID}/billing/invoices`]: () => json([]),
       [`GET /api/v1/organizations/${ORG_ID}/billing`]: () => json(billing()),
     });
     renderApp("/billing");
@@ -109,6 +110,7 @@ describe("Billing page", () => {
     if (!grant || !charge) throw new Error("fixture");
     const calls = mockApi({
       "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET /api/v1/organizations/${ORG_ID}/billing/invoices`]: () => json([]),
       [`GET /api/v1/organizations/${ORG_ID}/billing`]: () =>
         json(billing({ entries: [charge], has_more_entries: true })),
       [`GET /api/v1/organizations/${ORG_ID}/billing/ledger`]: () =>
@@ -127,6 +129,7 @@ describe("Billing page", () => {
   it("warns loudly when the ledger does not add up", async () => {
     mockApi({
       "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET /api/v1/organizations/${ORG_ID}/billing/invoices`]: () => json([]),
       [`GET /api/v1/organizations/${ORG_ID}/billing`]: () =>
         json(
           billing({
@@ -159,12 +162,117 @@ describe("Billing page", () => {
   });
 });
 
+// SYNTHETIC TEST FIXTURE — not Azra's prices or a real invoice.
+const invoice = {
+  id: "inv-1",
+  organization_id: ORG_ID,
+  organization_name: "Sunrise EPC",
+  invoice_number: "AZ-PR-000001",
+  description: "Credit pack",
+  line_items: [{ description: "Credits", quantity: "10", unit_price: "100.00", amount: "1000.00" }],
+  currency: "INR",
+  subtotal: "1000.00",
+  tax_percent: "12.5",
+  tax_note: "Synthetic rate",
+  tax: "125.00",
+  total: "1125.00",
+  credits_to_grant: 10,
+  status: "issued",
+  issued_at: "2026-12-05T00:00:00Z",
+  due_date: "2099-01-01",
+  provider: "razorpay",
+  online_payment: true,
+  checkout_url: null,
+  paid_at: null,
+  payment_reference: null,
+  voided_at: null,
+  void_reason: null,
+  created_at: "2026-12-05T00:00:00Z",
+};
+
+describe("Invoices", () => {
+  it("lets the owner pay an issued invoice online", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    const calls = mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe()),
+      [`GET /api/v1/organizations/${ORG_ID}/billing`]: () => json(billing()),
+      [`GET /api/v1/organizations/${ORG_ID}/billing/invoices`]: () => json([invoice]),
+      [`POST /api/v1/organizations/${ORG_ID}/billing/invoices/inv-1/pay`]: () =>
+        json({ checkout_url: "https://rzp.example/SYN1" }),
+    });
+    const user = userEvent.setup();
+    renderApp("/billing");
+    expect(await screen.findByText("Waiting for payment")).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/tax invoice is issued from Azra's accounting system/).length,
+    ).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: /Pay .*1,125.00 online/ }));
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledWith("https://rzp.example/SYN1");
+    });
+    expect(calls.some((c) => c.method === "POST")).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it("tells an admin without online payment to pay by bank transfer", async () => {
+    mockApi({
+      "GET /api/v1/auth/me": () => json(makeMe("org_admin", "Organisation Admin")),
+      [`GET /api/v1/organizations/${ORG_ID}/billing`]: () => json(billing()),
+      [`GET /api/v1/organizations/${ORG_ID}/billing/invoices`]: () =>
+        json([{ ...invoice, online_payment: false, provider: "manual" }]),
+    });
+    renderApp("/billing");
+    expect(await screen.findByText(/Pay by bank transfer/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /online/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("Azra billing admin page", () => {
   const admin = () => {
     const me = makeMe();
     me.user.is_platform_admin = true;
     return me;
   };
+
+  it("records a bank payment against an issued invoice", async () => {
+    const me = makeMe();
+    me.user.is_platform_admin = true;
+    const adminBase = `/api/v1/admin/billing/organizations/${ORG_ID}`;
+    const calls = mockApi({
+      "GET /api/v1/auth/me": () => json(me),
+      "GET /api/v1/billing/plans": () => json([]),
+      "GET /api/v1/admin/billing/payment-providers": () => json({ razorpay: false, stripe: false }),
+      "GET /api/v1/admin/billing/events": () => json([]),
+      "GET /api/v1/admin/billing/organizations": () =>
+        json([
+          {
+            organization_id: ORG_ID,
+            organization_name: "Sunrise EPC",
+            registration_country: "IN",
+            plan_name: null,
+            subscription_status: null,
+            balance: 0,
+          },
+        ]),
+      [`GET ${adminBase}`]: () => json(billing({ subscription: null })),
+      [`GET ${adminBase}/invoices`]: () => json([{ ...invoice, online_payment: false }]),
+      "POST /api/v1/admin/billing/invoices/inv-1/mark-paid": () =>
+        json({ ...invoice, status: "paid" }),
+    });
+    const user = userEvent.setup();
+    renderApp("/admin/billing");
+    expect(await screen.findByText(/Razorpay \(India\): not set up/)).toBeInTheDocument();
+    await user.selectOptions(await screen.findByLabelText("Organisation"), ORG_ID);
+    await user.click(await screen.findByRole("button", { name: "Record payment" }));
+    await user.type(screen.getByLabelText("Bank or payment reference"), "UTR-SYN-1");
+    await user.click(screen.getByRole("button", { name: "Mark paid" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.url.endsWith("/mark-paid"))?.body).toEqual({
+        reference: "UTR-SYN-1",
+      });
+    });
+  });
 
   it("refuses non-administrators", async () => {
     mockApi({ "GET /api/v1/auth/me": () => json(makeMe()) });
@@ -178,6 +286,9 @@ describe("Azra billing admin page", () => {
     const calls = mockApi({
       "GET /api/v1/auth/me": () => json(admin()),
       "GET /api/v1/billing/plans": () => json([plan, draft]),
+      "GET /api/v1/admin/billing/payment-providers": () => json({ razorpay: false, stripe: false }),
+      "GET /api/v1/admin/billing/events": () => json([]),
+      [`GET ${adminBase}/invoices`]: () => json([]),
       "POST /api/v1/billing/plans/p-2/publish": () => json({ ...draft, status: "active" }),
       "GET /api/v1/admin/billing/organizations": () =>
         json([

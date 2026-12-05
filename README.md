@@ -3,12 +3,12 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 9 parts 1 and 2 (plans, project credits, quotes) done; Sprint 8 complete.** Identity and teams, clients and project
+> **Status: Sprint 9 complete (plans, project credits, quotes, invoices and payments).** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
 > (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
 > review with checker and approving-engineer sign-off, the client review portal, issuing approved
-> packages and comparing package versions, plans with a project-credit ledger, and quotes with client approval work. No rule values are shipped. See
+> packages and comparing package versions, plans with a project-credit ledger, quotes with client approval, and invoices with online payment (off until provider keys are set) work. No rule values are shipped. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
@@ -278,6 +278,14 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
   or the team records a purchase order or signed letter. A quote approval is commercial only.
 - The **Quotes** page lists every quote and holds the organisation's tax rates, each with its
   source and dates; no rate is built in. Design: ADR 0016.
+
+## Invoices and payments (Sprint 9)
+
+- Azra drafts and issues invoices to organisations and records bank payments; paying an
+  invoice adds its project credits once. Invoices are payment requests, not tax invoices.
+- Online payment uses Razorpay (India) or Stripe (US) once their keys and webhook secrets are
+  set (see `.env.example`); webhooks are signature-checked and recorded once. Azra exports
+  issued invoices as CSV for its accountant. Design: ADR 0017.
 
 ## Logo and title block
 

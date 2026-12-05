@@ -167,3 +167,114 @@ class CreditLedgerEntry(UUIDPrimaryKey, OrgOwned, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )
+
+
+class InvoiceStatus(StrEnum):
+    DRAFT = "draft"  # being prepared by Azra; editable
+    ISSUED = "issued"  # sent to the organisation; frozen; payable
+    PAID = "paid"  # payment confirmed (provider webhook or recorded by Azra)
+    VOID = "void"  # cancelled by Azra; kept
+
+
+class PaymentProvider(StrEnum):
+    MANUAL = "manual"  # bank transfer or other payment recorded by Azra
+    RAZORPAY = "razorpay"  # India
+    STRIPE = "stripe"  # United States
+
+
+class Invoice(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
+    """Blueprint 20.7 ``invoices``: Azra's payment request to an organisation (ADR 0017).
+
+    It is not a GST or sales-tax invoice; the statutory tax invoice comes from Azra's
+    accounting system. Tax is a percentage Azra enters with its source, never a built-in rate.
+    """
+
+    __tablename__ = "invoices"
+    __table_args__ = (
+        UniqueConstraint("invoice_number", name="uq_invoices_number"),
+        CheckConstraint("currency IN ('INR', 'USD')", name="currency_known"),
+        CheckConstraint("tax_percent >= 0 AND tax_percent <= 100", name="tax_range"),
+        CheckConstraint(
+            "subtotal >= 0 AND tax >= 0 AND total = subtotal + tax", name="totals_add_up"
+        ),
+        CheckConstraint("credits_to_grant >= 0", name="credits_not_negative"),
+        CheckConstraint(
+            "status <> 'paid' OR (paid_at IS NOT NULL AND payment_reference IS NOT NULL)",
+            name="paid_fields",
+        ),
+        CheckConstraint(
+            "status = 'draft' OR (issued_at IS NOT NULL AND invoice_number IS NOT NULL)",
+            name="issued_fields",
+        ),
+    )
+
+    # Assigned when the invoice is issued, so drafts leave no gaps in the numbering.
+    invoice_number: Mapped[str | None] = mapped_column(String(40))
+    subscription_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("subscriptions.id", ondelete="RESTRICT")
+    )
+    description: Mapped[str] = mapped_column(String(500))
+    # Each line: description, quantity, unit_price, amount (decimal strings).
+    line_items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    currency: Mapped[str] = mapped_column(String(3))
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    tax_percent: Mapped[Decimal] = mapped_column(Numeric(7, 4), default=Decimal(0))
+    tax_note: Mapped[str] = mapped_column(String(300), default="")
+    tax: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    # Project credits added to the ledger once, when the invoice is paid.
+    credits_to_grant: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[InvoiceStatus] = mapped_column(
+        string_enum(InvoiceStatus, "invoice_status"), default=InvoiceStatus.DRAFT
+    )
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    due_date: Mapped[date] = mapped_column(Date)
+    provider: Mapped[PaymentProvider] = mapped_column(
+        string_enum(PaymentProvider, "payment_provider"), default=PaymentProvider.MANUAL
+    )
+    # The provider's payment link / checkout session id and URL, when one was created.
+    provider_checkout_id: Mapped[str | None] = mapped_column(String(120))
+    checkout_url: Mapped[str | None] = mapped_column(String(500))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    payment_reference: Mapped[str | None] = mapped_column(String(200))
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    void_reason: Mapped[str | None] = mapped_column(String(300))
+
+
+class BillingEventStatus(StrEnum):
+    PROCESSED = "processed"  # the invoice was marked paid
+    IGNORED = "ignored"  # an event type the platform does not act on
+    NEEDS_REVIEW = "needs_review"  # signed, but it doesn't match an invoice: Azra checks it
+
+
+class BillingEvent(UUIDPrimaryKey, Base):
+    """Blueprint 20.7 ``billing_events``: each signed provider webhook, recorded once.
+
+    The unique (provider, event_id) makes a redelivered webhook a no-op. Unsigned or badly
+    signed requests are refused and never stored.
+    """
+
+    __tablename__ = "billing_events"
+    __table_args__ = (UniqueConstraint("provider", "event_id", name="uq_billing_events_event"),)
+
+    provider: Mapped[PaymentProvider] = mapped_column(
+        string_enum(PaymentProvider, "payment_provider")
+    )
+    event_id: Mapped[str] = mapped_column(String(120))
+    event_type: Mapped[str] = mapped_column(String(80))
+    payload_sha256: Mapped[str] = mapped_column(String(64))
+    # Only the fields the platform used, never card or bank details.
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    status: Mapped[BillingEventStatus] = mapped_column(
+        string_enum(BillingEventStatus, "billing_event_status")
+    )
+    detail: Mapped[str] = mapped_column(String(500), default="")
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT"), index=True
+    )
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invoices.id", ondelete="RESTRICT")
+    )
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )

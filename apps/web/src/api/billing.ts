@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from "./client";
+import { apiDelete, apiGet, apiPost, apiPut, apiUrl } from "./client";
 import type { PersonRef } from "./projects";
 
 /** Mirrors apps/api/azra_api/billing/schemas.py. */
@@ -100,7 +100,63 @@ export interface CreditInput {
   idempotency_key: string;
 }
 
+export interface InvoiceLineInput {
+  description: string;
+  quantity: string;
+  unit_price: string;
+}
+
+export interface InvoiceInput {
+  description: string;
+  line_items: InvoiceLineInput[];
+  tax_percent: string;
+  tax_note: string;
+  credits_to_grant: number;
+  due_date: string;
+}
+
+export interface Invoice {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  invoice_number: string | null;
+  description: string;
+  line_items: (InvoiceLineInput & { amount: string })[];
+  currency: string;
+  subtotal: string;
+  tax_percent: string;
+  tax_note: string;
+  tax: string;
+  total: string;
+  credits_to_grant: number;
+  status: "draft" | "issued" | "paid" | "void";
+  issued_at: string | null;
+  due_date: string;
+  provider: "manual" | "razorpay" | "stripe";
+  online_payment: boolean;
+  checkout_url: string | null;
+  paid_at: string | null;
+  payment_reference: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+  created_at: string;
+}
+
+export interface BillingEvent {
+  id: string;
+  provider: string;
+  event_id: string;
+  event_type: string;
+  status: "processed" | "ignored" | "needs_review";
+  detail: string;
+  organization_id: string | null;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  received_at: string;
+}
+
 const admin = "/api/v1/admin/billing/organizations";
+const adminBilling = "/api/v1/admin/billing";
 
 export const billingApi = {
   plans: async () => (await apiGet<Plan[]>("/api/v1/billing/plans")).data,
@@ -129,6 +185,25 @@ export const billingApi = {
   cancel: (orgId: string) => apiPost<Billing>(`${admin}/${orgId}/subscription/cancel`),
   credits: (orgId: string, body: CreditInput) =>
     apiPost<Billing>(`${admin}/${orgId}/credits`, body),
+  invoices: async (orgId: string) =>
+    (await apiGet<Invoice[]>(`/api/v1/organizations/${orgId}/billing/invoices`)).data,
+  pay: (orgId: string, id: string) =>
+    apiPost<{ checkout_url: string }>(`/api/v1/organizations/${orgId}/billing/invoices/${id}/pay`),
+  adminInvoices: async (orgId: string) =>
+    (await apiGet<Invoice[]>(`${admin}/${orgId}/invoices`)).data,
+  createInvoice: (orgId: string, body: InvoiceInput) =>
+    apiPost<Invoice>(`${admin}/${orgId}/invoices`, body),
+  deleteInvoice: (id: string) => apiDelete(`${adminBilling}/invoices/${id}`),
+  issueInvoice: (id: string) => apiPost<Invoice>(`${adminBilling}/invoices/${id}/issue`),
+  markPaid: (id: string, reference: string) =>
+    apiPost<Invoice>(`${adminBilling}/invoices/${id}/mark-paid`, { reference }),
+  voidInvoice: (id: string, reason: string) =>
+    apiPost<Invoice>(`${adminBilling}/invoices/${id}/void`, { reason }),
+  events: async () => (await apiGet<BillingEvent[]>(`${adminBilling}/events`)).data,
+  providers: async () =>
+    (await apiGet<{ razorpay: boolean; stripe: boolean }>(`${adminBilling}/payment-providers`))
+      .data,
+  exportUrl: () => apiUrl(`${adminBilling}/invoices.csv`),
   refund: (orgId: string, entryId: string, reason: string) =>
     apiPost<Billing>(`${admin}/${orgId}/credits/${entryId}/refund`, { reason }),
 };
@@ -147,3 +222,16 @@ export const formatPrice = (p: Pick<Plan, "base_price" | "currency" | "billing_i
     style: "currency",
     currency: p.currency,
   }).format(Number(p.base_price))} per ${p.billing_interval}`;
+
+export const INVOICE_STATUS_LABELS: Record<Invoice["status"], string> = {
+  draft: "Draft",
+  issued: "Waiting for payment",
+  paid: "Paid",
+  void: "Void",
+};
+
+export const money = (amount: string, currency: string) =>
+  new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
+    style: "currency",
+    currency,
+  }).format(Number(amount));
