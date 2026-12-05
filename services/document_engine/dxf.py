@@ -80,7 +80,9 @@ def render_dxf(document: Document) -> bytes:
     tb = document.title_block
     title = [
         f"{tb.document_number} Rev {tb.revision_code} - {tb.document_title}",
-        f"{tb.project_number} {tb.project_name} - {tb.organization_name}",
+        f"Client: {tb.client_name}   Consultancy: {tb.organization_name}",
+        f"Project: {tb.project_number} {tb.project_name}",
+        f"Location: {tb.site_address}" + (f" ({tb.location})" if tb.location else ""),
         f"{tb.document_status} - {tb.package_label} - {tb.issue_date.isoformat()}",
         tb.jurisdiction_reference,
         "Checked by: (blank until reviewed)   Approved by: (blank until approved)",

@@ -239,3 +239,11 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
   and signs the check; an approving engineer then approves the revision. Nobody can check or
   approve their own submission, and owners and admins can't approve. Approval is an internal
   record only: it is not a permit, interconnection or authority approval. Design: ADR 0011.
+
+## Logo and title block
+
+- Admins upload the organisation logo under **Organisation settings**. Generated sheets carry a
+  title block down the right edge, laid out after Azra's drawing template (consultancy with
+  logo, client, project, location, sheet title, drawing number, revision table, issue
+  purposes). Checked by and approved by stay blank, and no issue purpose is ticked on drafts.
+  Design: ADR 0012.

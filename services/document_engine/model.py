@@ -61,6 +61,8 @@ class TitleBlock(BaseModel):
     project_number: str
     project_name: str
     site_address: str
+    client_name: str = ""
+    location: str = ""  # coordinates, when recorded
     document_title: str
     document_number: str
     revision_code: str

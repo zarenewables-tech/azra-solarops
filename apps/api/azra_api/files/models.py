@@ -31,6 +31,8 @@ class FileCategory(StrEnum):
     CABLE_TABLE_SOURCE = "cable_table_source"
     # Evidence a checker or designer attaches to a checklist item or finding (Sprint 8).
     QA_EVIDENCE = "qa_evidence"
+    # Organisation logo (org-level, set through the organisation API only).
+    ORGANIZATION_LOGO = "organization_logo"
     # Written only by the document engine; never accepted as an upload category.
     GENERATED_DOCUMENT = "generated_document"
     OTHER = "other"

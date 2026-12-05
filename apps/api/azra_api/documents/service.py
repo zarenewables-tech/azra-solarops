@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from azra_api.cables.models import CableRun, CableTable, CableTableRow
 from azra_api.calculations import service as calculations
 from azra_api.calculations.models import CalculationResult, CalculationRun, ResultKind, RunStatus
+from azra_api.clients.models import Client
 from azra_api.design.models import DesignRevision, ProjectEquipmentSnapshot, PvString
 from azra_api.documents.models import (
     BackgroundJob,
@@ -30,6 +31,7 @@ from azra_api.documents.schemas import (
     PackageSummary,
     PersonRef,
 )
+from azra_api.files.models import StoredFile
 from azra_api.identity.models import Organization, User
 from azra_api.projects.models import Project, VerifiedStatus
 from azra_api.projects.service import (
@@ -253,7 +255,22 @@ def gather(db: Session, project: Project, rev: DesignRevision, actor: User) -> P
         )
         or 0
     ) + 1
+    client = db.get(Client, project.client_id) if project.client_id else None
+    if client is not None and client.organization_id != project.organization_id:
+        client = None
+    logo = db.get(StoredFile, org.logo_file_id) if org is not None and org.logo_file_id else None
+    if logo is not None and logo.organization_id != project.organization_id:
+        logo = None
+    location = (
+        f"{project.latitude}, {project.longitude}"
+        if project.latitude is not None and project.longitude is not None
+        else ""
+    )
     return PackageInput(
+        client_name=client.company_name if client else "",
+        location=location,
+        logo_file_id=str(logo.id) if logo else "",
+        logo_sha256=logo.sha256 if logo else "",
         organization_name=org.display_name if org else "",
         project_number=project.project_number,
         project_name=project.name,

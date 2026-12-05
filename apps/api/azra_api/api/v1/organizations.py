@@ -3,10 +3,23 @@ through `require_permission`, and every query filters by that organisation's id.
 
 from __future__ import annotations
 
+import hashlib
+import io
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import aliased
 
@@ -15,8 +28,13 @@ from azra_api.audit import service as audit
 from azra_api.audit.models import AuditLog
 from azra_api.core.clock import utcnow
 from azra_api.core.http import client_ip
+from azra_api.files import service as file_service
+from azra_api.files.models import FileCategory, StoredFile
+from azra_api.files.storage import FileStorage, get_storage
+from azra_api.files.validation import ALLOWED_TYPES
 from azra_api.identity import service
 from azra_api.identity.deps import AppSettings, DbSession, OrgContext, require_permission
+from azra_api.identity.logo import normalise_logo
 from azra_api.identity.models import Invitation, OrganizationMembership, User
 from azra_api.identity.roles import ROLE_LABELS, Permission, Role, permissions_for
 from azra_api.identity.schemas import (
@@ -68,6 +86,88 @@ def update_organization(
     db.commit()
     db.refresh(org)
     return OrganizationOut.model_validate(org)
+
+
+StorageDep = Annotated[FileStorage, Depends(get_storage)]
+
+
+@router.post("/logo", response_model=OrganizationOut)
+def set_logo(
+    request: Request,
+    ctx: CanUpdateOrg,
+    db: DbSession,
+    settings: AppSettings,
+    storage: StorageDep,
+    file: Annotated[UploadFile, File()],
+) -> OrganizationOut:
+    """Upload the organisation logo used in generated title blocks (PNG or JPEG)."""
+    inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
+    png = normalise_logo(inspected.source.read())
+    org = ctx.organization
+    stored = file_service.store_upload(
+        db,
+        storage,
+        organization_id=org.id,
+        project_id=None,
+        actor_id=ctx.user.id,
+        upload=file_service.InspectedUpload(
+            "organisation-logo.png",
+            ALLOWED_TYPES["png"],
+            len(png),
+            hashlib.sha256(png).hexdigest(),
+            io.BytesIO(png),
+        ),
+        category=FileCategory.ORGANIZATION_LOGO,
+    )
+    try:
+        org.logo_file_id = stored.id
+        audit.record(
+            db,
+            "organization.logo_set",
+            actor_user_id=ctx.user.id,
+            organization_id=org.id,
+            target_type="organization",
+            target_id=org.id,
+            details={"file_id": str(stored.id), "sha256": stored.sha256},
+            ip_address=client_ip(request),
+        )
+        db.commit()
+    except Exception:
+        storage.delete(stored.storage_key)
+        raise
+    db.refresh(org)
+    return OrganizationOut.model_validate(org)
+
+
+@router.delete("/logo", response_model=OrganizationOut)
+def remove_logo(request: Request, ctx: CanUpdateOrg, db: DbSession) -> OrganizationOut:
+    """Stop using the logo. The stored file is kept for packages that already used it."""
+    org = ctx.organization
+    if org.logo_file_id is not None:
+        audit.record(
+            db,
+            "organization.logo_removed",
+            actor_user_id=ctx.user.id,
+            organization_id=org.id,
+            target_type="organization",
+            target_id=org.id,
+            details={"file_id": str(org.logo_file_id)},
+            ip_address=client_ip(request),
+        )
+        org.logo_file_id = None
+        db.commit()
+        db.refresh(org)
+    return OrganizationOut.model_validate(org)
+
+
+@router.get("/logo")
+def get_logo(ctx: CanReadOrg, db: DbSession, storage: StorageDep) -> StreamingResponse:
+    stored = (
+        db.get(StoredFile, ctx.organization.logo_file_id) if ctx.organization.logo_file_id else None
+    )
+    if stored is None or stored.organization_id != ctx.organization.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No logo is set.")
+    return file_service.download_response(storage, stored)
 
 
 @router.get("/roles", response_model=list[RoleOut])

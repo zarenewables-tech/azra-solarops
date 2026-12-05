@@ -7,6 +7,7 @@ With ``JOB_BACKEND=rq`` an RQ worker (``make worker``) runs ``run_package_job``;
 
 from __future__ import annotations
 
+import hashlib
 import io
 import logging
 import re
@@ -95,6 +96,28 @@ def _store(
     return stored
 
 
+def _snapshot_logo(
+    db: Session, storage: FileStorage, package: DocumentPackage, inp: PackageInput
+) -> bytes | None:
+    """The logo exactly as snapshotted: same organisation and same SHA-256, or the job fails
+    rather than drawing a different image."""
+    if not inp.logo_file_id:
+        return None
+    stored = db.get(StoredFile, uuid.UUID(inp.logo_file_id))
+    if stored is None or stored.organization_id != package.organization_id:
+        raise JobFailedError("logo_missing", "The organisation logo used by this package is gone.")
+    try:
+        with storage.open(stored.storage_key) as handle:
+            data = handle.read()
+    except FileNotFoundError as exc:
+        raise JobFailedError(
+            "logo_missing", "The organisation logo used by this package is gone."
+        ) from exc
+    if hashlib.sha256(data).hexdigest() != inp.logo_sha256:
+        raise JobFailedError("logo_changed", "The organisation logo file does not match.")
+    return data
+
+
 def render_package(db: Session, storage: FileStorage, package: DocumentPackage) -> None:
     """Write every document of the package. Flushes; the caller commits or rolls back and, on
     failure, deletes the keys it was given."""
@@ -102,11 +125,12 @@ def render_package(db: Session, storage: FileStorage, package: DocumentPackage) 
         inp = PackageInput.model_validate(package.input_snapshot)
     except ValueError as exc:
         raise JobFailedError("invalid_snapshot", "The stored package snapshot is invalid.") from exc
+    logo = _snapshot_logo(db, storage, package, inp)
     keys: list[str] = []
     try:
         for order, doc in enumerate(build_package(inp)):
             tb = doc.title_block
-            pdf = render_pdf(doc, inp.country_code)
+            pdf = render_pdf(doc, inp.country_code, logo)
             pdf_file = _store(
                 db,
                 storage,
