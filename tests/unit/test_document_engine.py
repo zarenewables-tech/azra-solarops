@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 from datetime import UTC, date, datetime
+from xml.sax.saxutils import escape
 
 import ezdxf
 from reportlab.lib.pagesizes import A4, landscape, letter
@@ -291,6 +292,14 @@ def test_sld_says_what_is_missing() -> None:
     assert "No inverter is recorded on this revision." in drawing.notes
     assert "No strings are recorded on this revision." in drawing.notes
     assert any("No AC cable run starts at an inverter" in n for n in drawing.notes)
+
+
+def test_svg_preview_shows_missing_data_notes() -> None:
+    drawing = build_sld(package(strings=[], equipment=[], cables=[AC_RUNS[1]]))
+    svg = to_svg(drawing)
+    for note in drawing.notes:
+        assert escape(note) in svg
+    assert "No strings are recorded on this revision." in svg
 
 
 def test_svg_escapes_text() -> None:

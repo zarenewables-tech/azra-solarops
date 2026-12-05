@@ -181,15 +181,26 @@ def _link(a: Box, b: Box, kind: str, label: str) -> Wire:
     return Wire(kind=kind, points=[(x0, y0), (mid, y0), (mid, y1), (x1, y1)], label=label)
 
 
+_NOTE_MARGIN = 4.0
+_NOTE_LINE = 4.0
+_NOTE_CHAR_W = 1.45  # approximate advance of a 2.6 mm Helvetica character
+
+
 def to_svg(drawing: SldDrawing) -> str:
     """SVG preview (millimetre user units). Text is escaped; no scripts or external links."""
     from xml.sax.saxutils import escape
 
     stroke = {"dc": "#b45309", "ac": "#1d4ed8"}
     fill = {"array": "#fef3c7", "inverter": "#e0e7ff", "node": "#f1f5f9"}
+    # Notes (template limits and missing-data warnings) go in a band under the diagram, so
+    # the preview never shows an empty or disconnected diagram without saying why.
+    longest = max((len(n) for n in drawing.notes), default=0)
+    width = max(drawing.width, longest * _NOTE_CHAR_W + 2 * _NOTE_MARGIN)
+    notes_top = drawing.height + _NOTE_MARGIN
+    height = notes_top + len(drawing.notes) * _NOTE_LINE + (_NOTE_MARGIN if drawing.notes else 0)
     out = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {drawing.width:.1f} '
-        f'{drawing.height:.1f}" width="{drawing.width:.1f}mm" height="{drawing.height:.1f}mm" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.1f} '
+        f'{height:.1f}" width="{width:.1f}mm" height="{height:.1f}mm" '
         'font-family="Helvetica, Arial, sans-serif" role="img" '
         'aria-label="Template single-line diagram">'
     ]
@@ -214,6 +225,11 @@ def to_svg(drawing: SldDrawing) -> str:
                 f'<text x="{b.x + 2:.1f}" y="{b.y + 5 + n * 4.5:.1f}" font-size="3"{weight}>'
                 f"{escape(line[:40])}</text>"
             )
+    for n, note in enumerate(drawing.notes):
+        out.append(
+            f'<text x="{_NOTE_MARGIN:.1f}" y="{notes_top + (n + 1) * _NOTE_LINE:.1f}" '
+            f'font-size="2.6" fill="#334155">{escape(note)}</text>'
+        )
     out.append("</svg>")
     return "\n".join(out)
 
