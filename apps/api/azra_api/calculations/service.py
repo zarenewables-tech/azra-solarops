@@ -31,13 +31,15 @@ from azra_api.design import service as design
 from azra_api.design.models import DesignRevision, ProjectEquipmentSnapshot
 from azra_api.equipment.models import EquipmentType, VerificationStatus
 from azra_api.identity.models import User
-from azra_api.projects.models import Project, VerifiedStatus
+from azra_api.projects.models import Project, ProjectAuthorityProfile, VerifiedStatus
 from azra_api.projects.service import (
     UNVERIFIED_LABEL,
     VERIFIED_LABEL,
     get_authority,
     record_activity,
 )
+from azra_api.rules import service as rules
+from azra_api.rules.models import RulePack
 from calculation_engine import ENGINE_VERSION, cables
 from calculation_engine import pv_strings as engine
 from calculation_engine.results import CalculationOutput
@@ -73,6 +75,51 @@ def _equipment_common(snap: ProjectEquipmentSnapshot) -> dict[str, Any]:
     }
 
 
+def _selected_pack(db: Session, rev: DesignRevision) -> tuple[RulePack | None, Any]:
+    profile = db.scalar(
+        select(ProjectAuthorityProfile).where(
+            ProjectAuthorityProfile.project_id == rev.project_id,
+            ProjectAuthorityProfile.organization_id == rev.organization_id,
+        )
+    )
+    if profile is None:  # pragma: no cover - created with every project
+        return None, None
+    return rules.selected_pack(db, profile), profile
+
+
+def _with_rule_pack(
+    db: Session, rev: DesignRevision, raw: dict[str, Any], provenance: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Put the project's selected rule pack (its frozen published content) into the input,
+    and who approved and selected it into the provenance."""
+    pack, profile = _selected_pack(db, rev)
+    if pack is None:
+        return raw, {**provenance, "rule_pack": None}
+    return {**raw, "rule_pack": rules.calculation_input(pack)}, {
+        **provenance,
+        "rule_pack": {
+            "id": str(pack.id),
+            "pack_key": pack.pack_key,
+            "name": pack.name,
+            "version": pack.version,
+            "status_at_run": pack.status.value,
+            "jurisdiction_level": pack.jurisdiction_level.value,
+            "jurisdiction_key": pack.jurisdiction_key,
+            "effective_from": pack.effective_from.isoformat() if pack.effective_from else None,
+            "effective_to": pack.effective_to.isoformat() if pack.effective_to else None,
+            "content_sha256": pack.content_sha256,
+            "approved_by": str(pack.approved_by) if pack.approved_by else None,
+            "approved_at": pack.approved_at.isoformat() if pack.approved_at else None,
+            "selected_by": str(profile.rule_pack_selected_by)
+            if profile.rule_pack_selected_by
+            else None,
+            "selected_at": profile.rule_pack_selected_at.isoformat()
+            if profile.rule_pack_selected_at
+            else None,
+        },
+    }
+
+
 def gather_pv_string_input(
     db: Session, rev: DesignRevision
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -104,7 +151,7 @@ def gather_pv_string_input(
             }
             for n, row in enumerate(design.strings_of(db, rev), start=1)
         ],
-        "rule_pack_id": None,
+        "rule_pack": None,
     }
     provenance = {
         "revision_code": rev.revision_code,
@@ -125,9 +172,8 @@ def gather_pv_string_input(
         "strings": {
             f"S{n}": str(row.id) for n, row in enumerate(design.strings_of(db, rev), start=1)
         },
-        "rule_pack": None,
     }
-    return raw, provenance
+    return _with_rule_pack(db, rev, raw, provenance)
 
 
 def _decimal_text(value: Any) -> str | None:
@@ -202,6 +248,7 @@ def gather_cable_input(db: Session, rev: DesignRevision) -> tuple[dict[str, Any]
                 "table_ref": str(r.cable_table_id) if r.cable_table_id else None,
                 "selected_row_ref": str(r.cable_table_row_id) if r.cable_table_row_id else None,
                 "derating_factors": r.derating_factors,
+                "circuit_kind": r.circuit_kind.value,
                 "voltage_drop_limit_pct": _decimal_text(r.voltage_drop_limit_pct),
                 "voltage_drop_limit_source": r.voltage_drop_limit_source,
                 "fault_current_a": _decimal_text(r.fault_current_a),
@@ -211,7 +258,7 @@ def gather_cable_input(db: Session, rev: DesignRevision) -> tuple[dict[str, Any]
             }
             for r in runs
         ],
-        "rule_pack_id": None,
+        "rule_pack": None,
     }
     provenance = {
         "revision_code": rev.revision_code,
@@ -238,9 +285,8 @@ def gather_cable_input(db: Session, rev: DesignRevision) -> tuple[dict[str, Any]
             }
             for r in runs
         },
-        "rule_pack": None,
     }
-    return raw, provenance
+    return _with_rule_pack(db, rev, raw, provenance)
 
 
 @dataclass(frozen=True)
@@ -281,6 +327,16 @@ def _sha256(snapshot: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical(snapshot).encode()).hexdigest()
 
 
+def input_snapshot(inp: BaseModel) -> dict[str, Any]:
+    """The stored and hashed form of a calculation input. ``rule_pack`` is left out when no
+    pack is selected, so runs stored before rule packs existed (calculation version 1.0.0,
+    which had only ``rule_pack_id: null``) keep the same hash and are not reported as stale."""
+    snapshot = inp.model_dump(mode="json")
+    if snapshot.get("rule_pack", ...) is None:
+        del snapshot["rule_pack"]
+    return snapshot
+
+
 def current_input_sha256(db: Session, rev: DesignRevision, module_key: str) -> str | None:
     module = MODULES.get(module_key)
     if module is None:  # pragma: no cover - every stored key is registered
@@ -290,7 +346,7 @@ def current_input_sha256(db: Session, rev: DesignRevision, module_key: str) -> s
         inp = module.input_model.model_validate(raw)
     except ValidationError:
         return None
-    return _sha256(inp.model_dump(mode="json"))
+    return _sha256(input_snapshot(inp))
 
 
 def run_module(
@@ -304,13 +360,21 @@ def run_module(
     ip: str | None,
 ) -> CalculationRun:
     module = MODULES[module_key]
+    pack, _ = _selected_pack(db, rev)
+    if pack is not None:
+        problem = rules.pack_problem(pack, project)
+        if problem:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"{problem} Choose a current rule pack for the project (or clear it) first.",
+            )
     raw, provenance = module.gather(db, rev)
     profile = get_authority(db, project)
     output: CalculationOutput | None = None
     errors: list[str] = []
     try:
         inp = module.input_model.model_validate(raw)
-        snapshot = inp.model_dump(mode="json")
+        snapshot = input_snapshot(inp)
         output = module.calculate(inp)
     except ValidationError as exc:
         snapshot = json.loads(_canonical(raw))  # keep what was attempted, for traceability
@@ -326,8 +390,8 @@ def run_module(
         git_commit=git_commit,
         country_code=project.country_code,
         jurisdiction_status=profile.verified_status.value,
-        rule_pack_id=None,
-        rule_pack_version=None,
+        rule_pack_id=str(pack.id) if pack else None,
+        rule_pack_version=pack.version if pack else None,
         input_snapshot=snapshot,
         input_sha256=_sha256(snapshot),
         provenance=provenance,

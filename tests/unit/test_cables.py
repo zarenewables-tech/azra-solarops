@@ -247,8 +247,10 @@ def test_reference_validation_and_rule_pack() -> None:
         run([{**DC_RUN, "selected_row_ref": "nope"}])
     with pytest.raises(ValidationError, match="unique label"):
         run([DC_RUN, {**DC_RUN, "ref": "c2"}])
-    with pytest.raises(ValidationError, match="no rule packs"):
+    with pytest.raises(ValidationError, match="rule_pack_id"):
         calculate(CableInput.model_validate({"tables": [], "runs": [], "rule_pack_id": "x"}))
+    legacy = CableInput.model_validate({"tables": [], "runs": [], "rule_pack_id": None})
+    assert legacy.rule_pack is None  # version 1.0.0 snapshots stay readable
 
 
 def test_empty_and_deterministic() -> None:

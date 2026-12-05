@@ -83,10 +83,12 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 ## Sprint 6 — Country packs and jurisdiction rules
 
-- [ ] Standards source register (seed from blueprint Part O as metadata only)
-- [ ] Versioned India national baseline; state/DISCOM profile schema + verified pilot profile(s)
-- [ ] Versioned US code profile schema; AHJ/utility profile schema + verified pilot profile(s)
-- [ ] Effective dates, evidence, reviewer workflow and publish gate; regression tests
+- [x] Standards source register (seeded from blueprint Part O as metadata only, all "not yet checked")
+- [x] Versioned rule packs (India and US separate): effective dates, two-person review, publish gate with per-rule regression tests, immutable once published (ADR 0007)
+- [x] Project selects one published pack; runs record pack id, version, content hash and provenance; reproducible from the snapshot
+- [ ] **Blocked on Azra:** actual rule values (India national baseline, US code profile) entered from licensed sources and approved by two admins
+- [ ] State/DISCOM and AHJ/utility jurisdiction profile schema, evidence and verification workflow (part 2)
+- [ ] **Blocked on Azra:** verified pilot profile(s) (blueprint 33: Delhi NCR entities; one or two US AHJs)
 
 **Done when:** a project run records the exact rule version used and can be reproduced later.
 

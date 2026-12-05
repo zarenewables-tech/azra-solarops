@@ -91,6 +91,7 @@ describe("Project page", () => {
   const routes = (project: Project) => ({
     "GET /api/v1/auth/me": () => json(makeMe()),
     [`GET ${base}/projects/${PID}`]: () => json(project),
+    "GET /api/v1/rules/packs": () => json([]),
     [`GET ${base}/projects/${PID}/activity`]: () =>
       json([
         {

@@ -42,9 +42,11 @@ from azra_api.projects.schemas import (
     JurisdictionState,
     PersonRef,
     ProjectOut,
+    ProjectRulePack,
     ProjectSummary,
     USAuthorityDetails,
 )
+from azra_api.rules import service as rules
 
 UNVERIFIED_LABEL = "Engineering worksheet — jurisdiction compliance not verified"
 VERIFIED_LABEL = "Jurisdiction profile verified — engineer review still required before issue"
@@ -451,6 +453,87 @@ def jurisdiction_state(
     )
 
 
+# ---- Rule pack -----------------------------------------------------------------------------
+
+RULE_PACK_STATEMENT = (
+    "I confirm that this rule pack applies to this project's country, jurisdiction and permit"
+    " date. Its values come from the cited sources; checks that use them are calculation checks,"
+    " not approvals."
+)
+
+
+def project_rule_pack(
+    db: Session,
+    project: Project,
+    profile: ProjectAuthorityProfile,
+    people: dict[uuid.UUID, PersonRef],
+) -> ProjectRulePack | None:
+    pack = rules.selected_pack(db, profile)
+    if pack is None:
+        return None
+    problem = rules.pack_problem(pack, project)
+    selected_by = profile.rule_pack_selected_by
+    return ProjectRulePack(
+        id=pack.id,
+        pack_key=pack.pack_key,
+        name=pack.name,
+        version=pack.version,
+        label=f"{pack.name} v{pack.version}",
+        country_code=pack.country_code,
+        jurisdiction_level=pack.jurisdiction_level.value,
+        jurisdiction_key=pack.jurisdiction_key,
+        effective_from=pack.effective_from,
+        effective_to=pack.effective_to,
+        status=pack.status.value,
+        content_sha256=pack.content_sha256,
+        selected_by=people.get(selected_by) if selected_by else None,
+        selected_at=profile.rule_pack_selected_at,
+        reference_date=rules.reference_date(project),
+        usable=problem is None,
+        problem=problem,
+    )
+
+
+def select_rule_pack(
+    db: Session,
+    *,
+    project: Project,
+    actor: User,
+    rule_pack_id: uuid.UUID | None,
+    ip: str | None,
+) -> None:
+    profile = get_authority(db, project)
+    if rule_pack_id is None:
+        if profile.rule_pack_id is None:
+            return
+        profile.rule_pack_id = None
+        profile.rule_pack_selected_by = None
+        profile.rule_pack_selected_at = None
+        record_activity(db, project, actor, "project.rule_pack_cleared", "Rule pack cleared", ip=ip)
+        return
+    pack = rules.get_pack_or_404(db, rule_pack_id, admin=False)
+    problem = rules.pack_problem(pack, project)
+    if problem:
+        raise HTTPException(status.HTTP_409_CONFLICT, problem)
+    profile.rule_pack_id = pack.id
+    profile.rule_pack_selected_by = actor.id
+    profile.rule_pack_selected_at = utcnow()
+    record_activity(
+        db,
+        project,
+        actor,
+        "project.rule_pack_selected",
+        f"Rule pack {pack.name} v{pack.version} selected and confirmed applicable",
+        {
+            "rule_pack_id": str(pack.id),
+            "version": pack.version,
+            "content_sha256": pack.content_sha256,
+            "statement": RULE_PACK_STATEMENT,
+        },
+        ip=ip,
+    )
+
+
 # ---- Deliverables --------------------------------------------------------------------------
 
 
@@ -685,7 +768,12 @@ def detail(db: Session, project: Project) -> ProjectOut:
     ).all()
     people = people_by_id(
         db,
-        {project.project_manager_id, project.created_by, profile.unverified_acknowledged_by},
+        {
+            project.project_manager_id,
+            project.created_by,
+            profile.unverified_acknowledged_by,
+            profile.rule_pack_selected_by,
+        },
     )
     india = us = None
     if profile.country_code == CountryCode.IN:
@@ -737,6 +825,8 @@ def detail(db: Session, project: Project) -> ProjectOut:
             profile_version=profile.profile_version,
         ),
         jurisdiction=jurisdiction_state(profile, people),
+        rule_pack=project_rule_pack(db, project, profile, people),
+        rule_pack_statement=RULE_PACK_STATEMENT,
         deliverables=[DeliverableOut.model_validate(d) for d in deliverables],
         intake=intake_report(evaluate(db, project)),
         created_by=people.get(project.created_by) if project.created_by else None,

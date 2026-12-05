@@ -18,6 +18,7 @@ import { useAuth } from "../auth/authState";
 import { Alert, Badge, Button, Card, SelectField, TextField } from "../components/ui";
 import { errorText } from "../components/ui/errorText";
 import { IntakeChecklist, JurisdictionBanner, ProjectFiles, StatusBadge } from "./projectParts";
+import { RulePackCard } from "./RulePackCard";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -309,6 +310,7 @@ export function ProjectDetailPage() {
             {validate.isError ? <Alert tone="error">{errorText(validate.error)}</Alert> : null}
             <IntakeChecklist report={p.intake} />
           </Card>
+          <RulePackCard project={p} onChanged={setProject} />
           <Card title="Activity">
             <Activity orgId={orgId} projectId={p.id} />
           </Card>

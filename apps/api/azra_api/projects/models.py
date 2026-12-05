@@ -239,6 +239,15 @@ class ProjectAuthorityProfile(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
     )
     unverified_acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The one published rule pack this project uses (CLAUDE.md rule 17), confirmed applicable
+    # by an engineering reviewer (blueprint 3 "reviewer confirmation").
+    rule_pack_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("rule_packs.id", ondelete="RESTRICT")
+    )
+    rule_pack_selected_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    rule_pack_selected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     project: Mapped[Project] = relationship(back_populates="authority_profile")
 

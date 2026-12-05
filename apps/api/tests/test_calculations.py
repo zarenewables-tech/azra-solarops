@@ -136,7 +136,7 @@ def test_run_stores_inputs_outputs_and_reproduces(harness: ApiHarness) -> None:
     data = run.json()
     assert data["status"] == "completed"
     assert data["engine_version"]
-    assert data["calculation_version"] == "1.0.0"
+    assert data["calculation_version"] == "1.1.0"
     assert data["rule_pack_id"] is None
     assert data["worksheet_label"].startswith("Engineering worksheet")
     assert data["inputs_changed_since"] is False

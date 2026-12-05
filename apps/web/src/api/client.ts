@@ -34,9 +34,14 @@ function errorMessage(body: unknown, status: number): string {
     const detail = body.detail;
     if (typeof detail === "string") return detail;
     if (detail && typeof detail === "object" && "message" in detail) {
-      const { message, missing } = detail as { message?: unknown; missing?: unknown };
+      const { message, missing, problems } = detail as {
+        message?: unknown;
+        missing?: unknown;
+        problems?: unknown;
+      };
       const list = Array.isArray(missing) ? ` Missing: ${missing.map(String).join(", ")}.` : "";
-      if (typeof message === "string") return message + list;
+      const issues = Array.isArray(problems) ? ` ${problems.map(String).join(" ")}` : "";
+      if (typeof message === "string") return message + list + issues;
     }
     if (Array.isArray(detail)) {
       const parts = (detail as ValidationIssue[]).map((issue) => {

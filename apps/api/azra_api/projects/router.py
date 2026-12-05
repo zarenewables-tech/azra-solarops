@@ -39,6 +39,7 @@ from azra_api.projects.schemas import (
     ProjectPage,
     ProjectSummary,
     ProjectUpdate,
+    RulePackSelect,
     StatusChange,
 )
 
@@ -51,6 +52,7 @@ CanChangeStatus = Annotated[OrgContext, Depends(require_permission(Permission.PR
 CanAcknowledge = Annotated[
     OrgContext, Depends(require_permission(Permission.JURISDICTION_ACKNOWLEDGE))
 ]
+CanSelectRulePack = Annotated[OrgContext, Depends(require_permission(Permission.RULE_PACK_SELECT))]
 
 SortKey = Literal["updated_desc", "due_asc", "number_asc", "name_asc", "capacity_desc"]
 _SORTS: dict[str, tuple[Any, ...]] = {
@@ -262,6 +264,22 @@ def acknowledge_unverified(
 ) -> ProjectOut:
     project = service.get_project_or_404(db, ctx.organization.id, project_id)
     service.acknowledge_unverified(db, project=project, actor=ctx.user, ip=client_ip(request))
+    db.commit()
+    return service.detail(db, project)
+
+
+@router.put("/{project_id}/rule-pack", response_model=ProjectOut)
+def select_rule_pack(
+    project_id: uuid.UUID,
+    body: RulePackSelect,
+    request: Request,
+    ctx: CanSelectRulePack,
+    db: DbSession,
+) -> ProjectOut:
+    project = service.get_project_or_404(db, ctx.organization.id, project_id)
+    service.select_rule_pack(
+        db, project=project, actor=ctx.user, rule_pack_id=body.rule_pack_id, ip=client_ip(request)
+    )
     db.commit()
     return service.detail(db, project)
 

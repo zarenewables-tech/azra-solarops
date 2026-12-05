@@ -14,7 +14,9 @@ Data rules (CLAUDE.md rules 6 and 9; blueprint 12 "Do not invent generic ampacit
   source. Without a table the ampacity check is NOT CHECKED with
   "ampacity data unavailable — engineer selection required".
 - No derating factor, k value or voltage-drop limit is built in. They are inputs with sources.
-- Until country rule packs exist, derating factors are engineer-entered, so the ampacity result
+  A voltage-drop limit entered on a run wins; otherwise the project's published rule pack may
+  supply one for the run's circuit kind, and the check records the rule id and source.
+- Derating factors are engineer-entered (no rule key exists for them yet), so the ampacity result
   is at best WARNING. Protective-device and terminal-temperature relationships are NOT CHECKED.
 - A PASS that depends on an unverified cable table becomes WARNING.
 - AC with no reactance uses resistance only and says so.
@@ -30,9 +32,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from calculation_engine.numbers import CONTEXT, plain
 from calculation_engine.results import CalculationOutput, Check, CheckStatus, Value
+from calculation_engine.rules import CircuitKind, RulePackInput, find_voltage_drop_limit
 
 MODULE_KEY = "cables"
-CALCULATION_VERSION = "1.0.0"
+CALCULATION_VERSION = "1.1.0"
 AMPACITY_UNAVAILABLE = "ampacity data unavailable — engineer selection required"
 
 Positive = Annotated[Decimal, Field(gt=0)]
@@ -83,6 +86,7 @@ class CableRun(_In):
     ref: str
     label: str
     phase: CircuitPhase
+    circuit_kind: CircuitKind | None = None
     one_way_length_m: Positive | None = None
     design_current_a: Positive | None = None
     nominal_voltage_v: Positive | None = None
@@ -111,7 +115,9 @@ class CableRun(_In):
 class CableInput(_In):
     tables: list[CableTable]
     runs: list[CableRun]
-    rule_pack_id: str | None = None
+    rule_pack: RulePackInput | None = None
+    # Calculation version 1.0.0 snapshots carry ``rule_pack_id: null``; accepted only as null.
+    rule_pack_id: None = None
 
     @model_validator(mode="after")
     def _references(self) -> Self:
@@ -130,9 +136,6 @@ class CableInput(_In):
             if r.selected_row_ref and r.selected_row_ref not in {x.ref for x in table.rows}:
                 msg = f"{r.label}: the selected size is not in table {table.name}."
                 raise ValueError(msg)
-        if self.rule_pack_id is not None:
-            msg = f"Calculation version {CALCULATION_VERSION} supports no rule packs yet."
-            raise ValueError(msg)
         return self
 
 
@@ -176,6 +179,14 @@ def required_area_mm2(fault_a: Decimal, clearing_s: Decimal, k: Decimal) -> Deci
         return fault_a * _sqrt(clearing_s) / k
 
 
+def _no_pack_limit_reason(pack: RulePackInput | None, kind: CircuitKind | None) -> str:
+    if pack is None:
+        return "no rule pack is selected for this project"
+    if kind is None:
+        return f"the run has no circuit kind to look up in rule pack {pack.label()}"
+    return f"rule pack {pack.label()} has no voltage-drop limit for {kind.value} circuits"
+
+
 def calculate(inp: CableInput) -> CalculationOutput:
     with localcontext(CONTEXT):
         return _calculate(inp)
@@ -206,6 +217,17 @@ def _calculate(inp: CableInput) -> CalculationOutput:
             else None
         )
         downgrade = table is not None and not table.verified
+        # A limit entered on the run is a project-specific override and wins; otherwise the
+        # project's published rule pack may set one for the run's circuit kind (blueprint 3).
+        vd_limit = run.voltage_drop_limit_pct
+        vd_source = run.voltage_drop_limit_source or ""
+        vd_rule_ids: list[str] = []
+        if vd_limit is None:
+            found = find_voltage_drop_limit(inp.rule_pack, run.circuit_kind)
+            if found is not None and inp.rule_pack is not None:
+                vd_limit, rule = found
+                vd_source = f"{inp.rule_pack.label()}: {rule.source}"
+                vd_rule_ids = [rule.rule_id]
 
         def soften(
             status: CheckStatus, text: str, *, downgrade: bool = downgrade
@@ -294,7 +316,7 @@ def _calculate(inp: CableInput) -> CalculationOutput:
                     missing=vd_missing,
                 )
             )
-        elif run.voltage_drop_limit_pct is None:
+        elif vd_limit is None:
             checks.append(
                 Check(
                     key="voltage_drop_limit",
@@ -302,18 +324,20 @@ def _calculate(inp: CableInput) -> CalculationOutput:
                     scope=scope,
                     status=CheckStatus.NOT_CHECKED,
                     explanation="Not checked: no voltage-drop limit has been entered for this"
-                    " run (design basis or rule pack) — engineer review required.",
+                    " run, and "
+                    + _no_pack_limit_reason(inp.rule_pack, run.circuit_kind)
+                    + " — engineer review required.",
                     value=plain(pct),
                     unit="%",
                     missing=["voltage_drop_limit_pct"],
                 )
             )
         else:
-            ok = pct <= run.voltage_drop_limit_pct
+            ok = pct <= vd_limit
             status, text = soften(
                 CheckStatus.PASS if ok else CheckStatus.FAIL,
-                f"{plain(pct)} % {'≤' if ok else '>'} {plain(run.voltage_drop_limit_pct)} %"
-                f" ({run.voltage_drop_limit_source}): {'within' if ok else 'outside'} the limit.",
+                f"{plain(pct)} % {'≤' if ok else '>'} {plain(vd_limit)} %"
+                f" ({vd_source}): {'within' if ok else 'outside'} the limit.",
             )
             checks.append(
                 Check(
@@ -323,8 +347,9 @@ def _calculate(inp: CableInput) -> CalculationOutput:
                     status=status,
                     explanation=text,
                     value=plain(pct),
-                    limit=plain(run.voltage_drop_limit_pct),
+                    limit=plain(vd_limit),
                     unit="%",
+                    rule_ids=vd_rule_ids,
                 )
             )
 
@@ -403,7 +428,7 @@ def _calculate(inp: CableInput) -> CalculationOutput:
                 if ok:
                     status = CheckStatus.WARNING
                     text += (
-                        " Derating factors are engineer-entered (no active rule pack); confirm"
+                        " Derating factors are engineer-entered; confirm"
                         " that every applicable factor is included — engineer review required."
                     )
                     if downgrade:
@@ -444,7 +469,7 @@ def _calculate(inp: CableInput) -> CalculationOutput:
                     continue
                 if corrected_ampacity(r.base_ampacity_a, factors) < run.design_current_a:
                     continue
-                if run.voltage_drop_limit_pct is not None:
+                if vd_limit is not None:
                     if (
                         r.resistance_ohm_per_km is None
                         or run.one_way_length_m is None
@@ -460,7 +485,7 @@ def _calculate(inp: CableInput) -> CalculationOutput:
                         r.reactance_ohm_per_km,
                         run.power_factor,
                     )
-                    if 100 * drop / run.nominal_voltage_v > run.voltage_drop_limit_pct:
+                    if 100 * drop / run.nominal_voltage_v > vd_limit:
                         continue
                 candidates.append(r)
             candidates.sort(key=lambda r: r.area_mm2)
@@ -468,7 +493,7 @@ def _calculate(inp: CableInput) -> CalculationOutput:
                 Value(
                     key="candidate_sizes",
                     label="Sizes in this table meeting ampacity"
-                    + (" and voltage drop" if run.voltage_drop_limit_pct is not None else ""),
+                    + (" and voltage drop" if vd_limit is not None else ""),
                     value=", ".join(r.size_label for r in candidates) if candidates else "none",
                     unit="",
                     scope=scope,
@@ -554,9 +579,15 @@ def _calculate(inp: CableInput) -> CalculationOutput:
             "Cable tables not verified: " + ", ".join(unverified) + ". Results using them are"
             " WARNING at best."
         )
+    pack_text = (
+        "No country/jurisdiction rule pack is selected for this project."
+        if inp.rule_pack is None
+        else f"Rule pack {inp.rule_pack.label()} ({inp.rule_pack.country_code}) supplied any"
+        " voltage-drop limits marked with its name."
+    )
     warnings.append(
-        "No country/jurisdiction rule pack is active: derating factors are engineer-entered and"
-        " protective-device relationships are NOT CHECKED."
+        pack_text + " Derating factors are engineer-entered and protective-device relationships"
+        " are NOT CHECKED in this calculation version."
     )
     unresolved = sorted(
         {n for v in values for n in v.missing} | {n for c in checks for n in c.missing}

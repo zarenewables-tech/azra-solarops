@@ -216,6 +216,27 @@ export interface Jurisdiction {
   acknowledgement_statement: string;
 }
 
+/** The one published rule pack a project uses (mirrors projects/schemas.py). */
+export interface ProjectRulePack {
+  id: string;
+  pack_key: string;
+  name: string;
+  version: string;
+  label: string;
+  country_code: CountryCode;
+  jurisdiction_level: string;
+  jurisdiction_key: string;
+  effective_from: string | null;
+  effective_to: string | null;
+  status: string;
+  content_sha256: string | null;
+  selected_by: PersonRef | null;
+  selected_at: string | null;
+  reference_date: string;
+  usable: boolean;
+  problem: string | null;
+}
+
 export interface Project {
   id: string;
   project_number: string;
@@ -257,6 +278,8 @@ export interface Project {
     us: USAuthority | null;
   };
   jurisdiction: Jurisdiction;
+  rule_pack: ProjectRulePack | null;
+  rule_pack_statement: string;
   deliverables: Deliverable[];
   intake: IntakeReport;
   created_by: PersonRef | null;
@@ -289,6 +312,8 @@ export type ProjectUpdateInput = Partial<
     | "status"
     | "authority"
     | "jurisdiction"
+    | "rule_pack"
+    | "rule_pack_statement"
     | "deliverables"
     | "intake"
     | "created_by"
@@ -383,6 +408,8 @@ export const projectsApi = {
   ) => apiPut<Project>(`${proj(orgId, id)}/authority`, body),
   acknowledgeUnverified: (orgId: string, id: string) =>
     apiPost<Project>(`${proj(orgId, id)}/authority/acknowledge-unverified`, { confirm: true }),
+  selectRulePack: (orgId: string, id: string, rulePackId: string | null) =>
+    apiPut<Project>(`${proj(orgId, id)}/rule-pack`, { rule_pack_id: rulePackId, confirm: true }),
   replaceDeliverables: (orgId: string, id: string, deliverables: DeliverableInput[]) =>
     apiPut<Project>(`${proj(orgId, id)}/deliverables`, { deliverables }),
   validateIntake: (orgId: string, id: string) =>

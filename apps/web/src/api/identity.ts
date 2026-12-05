@@ -30,6 +30,7 @@ export type Permission =
   | "files.read"
   | "files.upload"
   | "jurisdiction.acknowledge"
+  | "rule_pack.select"
   | "equipment.read"
   | "equipment.manage"
   | "equipment.verify"
@@ -57,7 +58,14 @@ export interface MembershipSummary {
 }
 
 export interface Me {
-  user: { id: string; email: string; full_name: string; mfa_enabled: boolean };
+  user: {
+    id: string;
+    email: string;
+    full_name: string;
+    mfa_enabled: boolean;
+    /** Platform Super Admin: rule-pack administration (the API enforces it). */
+    is_platform_admin: boolean;
+  };
   memberships: MembershipSummary[];
 }
 

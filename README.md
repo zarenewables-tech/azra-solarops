@@ -3,9 +3,10 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 5 (cable calculations).** Identity and teams, clients and project intake, the
-> equipment library, design revisions, PV string calculations and cable calculations work.
-> Country rule packs, drawings, documents and engineer sign-off are not built yet. See
+> **Status: Sprint 6 (country rule packs, part 1).** Identity and teams, clients and project
+> intake, the equipment library, design revisions, PV string and cable calculations, the standards
+> source register and versioned rule packs work. Jurisdiction profiles, drawings, documents and
+> engineer sign-off are not built yet. No rule values are shipped. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
@@ -187,7 +188,18 @@ Details: [ADR 0002](docs/architecture/decisions/0002-authentication-sessions-and
 - **Cable calculation**: DC and AC voltage drop, current rating after derating, candidate sizes
   from the table and the adiabatic short-circuit check. Without a table it says "ampacity data
   unavailable — engineer selection required". Protective-device relationships are NOT CHECKED
-  until rule packs exist. Method: [`docs/engineering-methods/cables.md`](docs/engineering-methods/cables.md).
+  in this version. Method: [`docs/engineering-methods/cables.md`](docs/engineering-methods/cables.md).
+
+## Standards and rule packs (Sprint 6)
+
+- **Standards & rules** (`/rules`): the standards source register (metadata and official links
+  only) and versioned India and US rule packs. Platform admins (`make platform-admin
+  EMAIL=...`) enter each value with its verified source, clause and a hand-worked test case. A
+  second admin must approve before the pack is published and locked. Guide:
+  [`docs/country-packs/README.md`](docs/country-packs/README.md); design: ADR 0007.
+- **On a project**: an engineer picks one published pack for the project's country and confirms
+  it applies. Calculation runs then use its design factors and voltage-drop limits, and record
+  the exact pack version and content fingerprint. Without a pack, those checks stay NOT CHECKED.
 
 ## Configuration
 
