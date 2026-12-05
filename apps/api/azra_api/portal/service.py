@@ -22,7 +22,12 @@ from azra_api.core.email import Mailer, OutgoingEmail
 from azra_api.design.models import DesignRevision, RevisionStatus
 from azra_api.documents.models import DocumentPackage, GeneratedDocument, PackageStatus
 from azra_api.files.models import StoredFile
-from azra_api.identity.models import MembershipStatus, OrganizationMembership, User
+from azra_api.identity.models import (
+    MembershipStatus,
+    OrganizationMembership,
+    User,
+    UserStatus,
+)
 from azra_api.identity.roles import CLIENT_ROLES
 from azra_api.portal.models import (
     AuthorSide,
@@ -331,6 +336,7 @@ def _notify_client_users(
             OrganizationMembership.client_id == project.client_id,
             OrganizationMembership.status == MembershipStatus.ACTIVE,
             OrganizationMembership.role.in_(CLIENT_ROLES),
+            User.status == UserStatus.ACTIVE,
         )
     ).all()
     link = f"{settings.web_base_url.rstrip('/')}/portal"
@@ -376,6 +382,8 @@ def share(
     )
     if package is None:  # pragma: no cover - reviews are only submitted on ready packages
         raise _conflict("The approved package is not available.")
+    # Serialise shares of one project (also the first one, when no review row exists to lock).
+    db.scalar(select(Project.id).where(Project.id == project.id).with_for_update())
     existing = db.scalars(
         select(ClientReview)
         .where(
@@ -699,7 +707,7 @@ def decide(
     )
     db.commit()
     sharer = db.get(User, review.created_by) if review.created_by else None
-    if sharer is not None:
+    if sharer is not None and sharer.status == UserStatus.ACTIVE:
         mailer.send(
             OutgoingEmail(
                 to=sharer.email_normalized,

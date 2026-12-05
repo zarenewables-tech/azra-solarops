@@ -349,3 +349,22 @@ def test_client_review_records_are_locked_in_the_database(
             conn.execute(text("UPDATE comments SET status = 'resolved'"))
     finally:
         engine.dispose()
+
+
+def test_disabled_client_users_get_no_share_email(
+    inline: ApiHarness, api_settings: Settings
+) -> None:
+    s = approved_project(inline, "portal-disabled.example.com")
+    approve(s)
+    engine = create_engine(api_settings.database_url.get_secret_value())
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE users SET status = 'disabled' WHERE email_normalized = :e"),
+                {"e": "cv@portal-disabled.example.com"},
+            )
+    finally:
+        engine.dispose()
+    assert share(s).status_code == 201
+    sent = {e.to for e in inline.outbox if "ready for your review" in e.subject}
+    assert sent == {"ca@portal-disabled.example.com"}
