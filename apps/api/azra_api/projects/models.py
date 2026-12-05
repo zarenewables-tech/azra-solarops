@@ -212,8 +212,8 @@ class Project(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
 
 
 class ProjectAuthorityProfile(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
-    """Project-level authority data as entered by the team. Unverified until Sprint 6 links a
-    reviewed jurisdiction profile; `details` holds country-specific fields (see schemas)."""
+    """Project-level authority data as entered by the team. Unverified until an engineer links a
+    verified jurisdiction profile; `details` holds country-specific fields (see schemas)."""
 
     __tablename__ = "project_authority_profiles"
 
@@ -224,8 +224,10 @@ class ProjectAuthorityProfile(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
         string_enum(CountryCode, "authority_country", length=2)
     )
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
-    # Set only by the jurisdiction-profile workflow (Sprint 6).
-    profile_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # Set only by linking a verified jurisdiction profile (rules/models.py).
+    profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("jurisdiction_profiles.id", ondelete="RESTRICT")
+    )
     profile_version: Mapped[str | None] = mapped_column(String(40))
     verified_status: Mapped[VerifiedStatus] = mapped_column(
         string_enum(VerifiedStatus, "verified_status"), default=VerifiedStatus.UNVERIFIED

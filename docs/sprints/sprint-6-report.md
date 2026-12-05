@@ -1,4 +1,4 @@
-# Sprint 6 report — Country packs and jurisdiction rules (part 1: rule packs)
+# Sprint 6 report — Country packs and jurisdiction rules
 
 Blueprint: Part K Sprint 6; sections 3, 4.4, 5.4, 6, 10.1, 10.2, 11, 12, 20.5, 34, 35.
 Done-criterion: *a project run records the exact rule version used and can be reproduced later.*
@@ -6,7 +6,7 @@ Status: **done-criterion met in software.** A run with a selected pack stores th
 version, content SHA-256, effective dates, approver and selector, and reproduces from its
 snapshot alone, even after the pack is retired. **Rule values are blocked on Azra.** No values
 ship, and nothing can be published without a verified source and two administrators.
-Part 2 (state/DISCOM and AHJ/utility jurisdiction profiles) follows.
+Part 2 (state/DISCOM and AHJ/utility jurisdiction profiles) is at the end of this report.
 
 ## What works
 
@@ -66,7 +66,55 @@ on PostgreSQL 17. `alembic check` reports no drift.
 
 ## Gaps and risks
 
-- Jurisdiction profiles (state/DISCOM, AHJ/utility) with evidence and review dates: part 2.
 - No `rule_change_requests` table; changes are new draft versions with review (ADR 0007).
 - Rule keys cover MPPT design factors and voltage-drop limits only. Derating, protective-device
   and string-fuse rules need further inputs and keys.
+
+---
+
+# Part 2 — Jurisdiction profiles
+
+Design: ADR 0008. **Software done; profile content blocked on Azra.** No profile ships.
+
+## What works
+
+- **Profiles** (`/rules`, `/rules/jurisdictions/{id}`): platform admins create a draft for India
+  (state/UT + DISCOM) or the US (AHJ + utility), with adopted code editions (edition, effective
+  date, local amendments, evidence), the submission checklist with sources, evidence documents
+  and a re-review date. The review gate lists every missing item. Submit → a different admin
+  verifies with a note → locked. Return to draft, withdraw, new version.
+- **Project link**: on the project page an engineer links a verified, in-date profile of the
+  project's country and confirms it covers the site. Drafts and overdue profiles are not
+  offered, and the API refuses them anyway. The banner then names the profile, who linked it and
+  its review date, and says plainly that this is not compliance or approval.
+- **Expiry**: a withdrawn or overdue profile turns the project back to "expired": the unverified
+  label returns, and intake and calculation runs see the expired status. Changing the authority
+  details unlinks the profile. Runs record the linked profile in their provenance.
+
+## Database migration
+
+`migrations/versions/20261205_0007_jurisdiction_profiles.py` (revision `5b9e3c7a1d42`, follows
+`8d4f1a6c2b37`): `jurisdiction_profiles`, the lock trigger, the `verified_is_reviewed` check, and
+`project_authority_profiles.profile_id`. Upgrade, downgrade and re-upgrade run on PostgreSQL 17;
+`alembic check` reports no drift.
+
+## Tests (actual results)
+
+- `uv run pytest`: 249 passed, 1 skipped (no signed golden cases), 1 deselected (integration).
+  New: `tests/unit/test_jurisdiction_profile_gate.py` (India and US gate problems, editions,
+  evidence, review date, currency) and `apps/api/tests/test_jurisdiction_profiles.py` (admin-only
+  writes, gate and independent verification, database lock, linking by country/status/role,
+  expiry by withdrawal and by date, unlink on authority change).
+- `npm test`: 56 passed (new: profiles list, review gate, verify with note, self-verification
+  blocked, link with confirmation, overdue and draft profiles hidden, expired profile explained).
+- ruff, ruff format, mypy --strict, eslint, prettier, tsc, vite build: clean.
+
+## Needs Azra
+
+4. Verified pilot profiles (blueprint 33): Delhi NCR DISCOM(s), and one or two US AHJs, with the
+   adopted NEC edition and evidence for each.
+
+## Gaps and risks
+
+- Checklist items are reviewed text, not automated intake checks.
+- A profile's recommended rule pack is informational; the project still selects its pack.

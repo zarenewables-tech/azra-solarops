@@ -154,9 +154,127 @@ export const SOURCE_STATUS_LABELS: Record<SourceStatus, string> = {
 export const packTone = (s: PackStatus) =>
   s === "published" ? "success" : s === "retired" ? "neutral" : "warning";
 
+export type ProfileStatus = "draft" | "in_review" | "verified" | "withdrawn";
+
+export interface CodeEdition {
+  code: string;
+  edition: string;
+  amendments: string;
+  adopted_from: string | null;
+  evidence: string;
+}
+
+export interface ChecklistItem {
+  item: string;
+  evidence: string;
+}
+
+export interface Evidence {
+  label: string;
+  url: string;
+  accessed: string | null;
+}
+
+export interface ProfileSummary {
+  id: string;
+  profile_key: string;
+  profile_version: string;
+  name: string;
+  label: string;
+  country_code: "IN" | "US";
+  jurisdiction_level: JurisdictionLevel;
+  state_region: string;
+  county_city: string;
+  authority_name: string;
+  utility_name: string;
+  status: ProfileStatus;
+  current: boolean;
+  review_due_at: string | null;
+  verified_at: string | null;
+}
+
+export interface Profile extends ProfileSummary {
+  regulator_name: string;
+  code_editions: CodeEdition[];
+  checklist_items: ChecklistItem[];
+  evidence: Evidence[];
+  notes: string;
+  recommended_rule_pack: PackSummary | null;
+  change_summary: string;
+  previous_version_id: string | null;
+  created_by: PersonRef | null;
+  submitted_by: PersonRef | null;
+  submitted_at: string | null;
+  verified_by: PersonRef | null;
+  review_note: string;
+  withdrawn_by: PersonRef | null;
+  withdrawn_at: string | null;
+  review_problems: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProfileFields {
+  name?: string;
+  jurisdiction_level?: JurisdictionLevel;
+  state_region?: string;
+  county_city?: string;
+  authority_name?: string;
+  utility_name?: string;
+  regulator_name?: string;
+  code_editions?: CodeEdition[];
+  checklist_items?: ChecklistItem[];
+  evidence?: Evidence[];
+  notes?: string;
+  recommended_rule_pack_id?: string | null;
+  review_due_at?: string | null;
+}
+
+export interface ProfileInput extends ProfileFields {
+  profile_key: string;
+  profile_version: string;
+  name: string;
+  country_code: "IN" | "US";
+  jurisdiction_level: JurisdictionLevel;
+}
+
+export const PROFILE_STATUS_LABELS: Record<ProfileStatus, string> = {
+  draft: "Draft",
+  in_review: "Waiting for review",
+  verified: "Verified",
+  withdrawn: "Withdrawn",
+};
+
+export const profileTone = (p: { status: ProfileStatus; current: boolean }) =>
+  p.status === "verified" && p.current
+    ? "success"
+    : p.status === "withdrawn" || p.status === "verified"
+      ? "danger"
+      : "warning";
+
 const admin = "/api/v1/admin";
+const profiles = `${admin}/jurisdiction-profiles`;
 
 export const rulesApi = {
+  profiles: async (country?: "IN" | "US") =>
+    (
+      await apiGet<ProfileSummary[]>(
+        `/api/v1/rules/jurisdictions${country ? `?country=${country}` : ""}`,
+      )
+    ).data,
+  profile: async (id: string) => (await apiGet<Profile>(`/api/v1/rules/jurisdictions/${id}`)).data,
+  createProfile: (body: ProfileInput) => apiPost<Profile>(profiles, body),
+  updateProfile: (id: string, body: ProfileFields) => apiPatch<Profile>(`${profiles}/${id}`, body),
+  deleteProfile: (id: string) => apiDelete(`${profiles}/${id}`),
+  submitProfile: (id: string) => apiPost<Profile>(`${profiles}/${id}/submit`),
+  verifyProfile: (id: string, note: string) =>
+    apiPost<Profile>(`${profiles}/${id}/verify`, { note }),
+  rejectProfile: (id: string, note: string) =>
+    apiPost<Profile>(`${profiles}/${id}/reject`, { note }),
+  withdrawProfile: (id: string, note: string) =>
+    apiPost<Profile>(`${profiles}/${id}/withdraw`, { note }),
+  newProfileVersion: (id: string, version: string, change_summary: string) =>
+    apiPost<Profile>(`${profiles}/${id}/new-version`, { version, change_summary }),
   catalogue: async () => (await apiGet<CatalogueEntry[]>("/api/v1/rules/catalogue")).data,
   sources: async () => (await apiGet<StandardsSource[]>("/api/v1/rules/sources")).data,
   packs: async (country?: "IN" | "US") =>

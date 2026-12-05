@@ -214,6 +214,19 @@ export interface Jurisdiction {
   acknowledged_by: PersonRef | null;
   acknowledged_at: string | null;
   acknowledgement_statement: string;
+  profile: LinkedProfile | null;
+  link_statement: string;
+}
+
+/** The verified jurisdiction profile linked to a project (projects/schemas.py). */
+export interface LinkedProfile {
+  id: string;
+  label: string;
+  status: string;
+  review_due_at: string | null;
+  linked_by: PersonRef | null;
+  linked_at: string | null;
+  problem: string | null;
 }
 
 /** The one published rule pack a project uses (mirrors projects/schemas.py). */
@@ -408,6 +421,11 @@ export const projectsApi = {
   ) => apiPut<Project>(`${proj(orgId, id)}/authority`, body),
   acknowledgeUnverified: (orgId: string, id: string) =>
     apiPost<Project>(`${proj(orgId, id)}/authority/acknowledge-unverified`, { confirm: true }),
+  linkJurisdictionProfile: (orgId: string, id: string, profileId: string | null) =>
+    apiPut<Project>(`${proj(orgId, id)}/jurisdiction-profile`, {
+      profile_id: profileId,
+      confirm: true,
+    }),
   selectRulePack: (orgId: string, id: string, rulePackId: string | null) =>
     apiPut<Project>(`${proj(orgId, id)}/rule-pack`, { rule_pack_id: rulePackId, confirm: true }),
   replaceDeliverables: (orgId: string, id: string, deliverables: DeliverableInput[]) =>

@@ -200,6 +200,11 @@ Details: [ADR 0002](docs/architecture/decisions/0002-authentication-sessions-and
 - **On a project**: an engineer picks one published pack for the project's country and confirms
   it applies. Calculation runs then use its design factors and voltage-drop limits, and record
   the exact pack version and content fingerprint. Without a pack, those checks stay NOT CHECKED.
+- **Jurisdiction profiles** (`/rules`): reviewed records of a state/DISCOM (India) or AHJ/utility
+  (US): adopted code editions with evidence, the submission checklist, and a re-review date. A
+  second admin verifies each one. Linking a verified profile on the project page replaces the
+  "jurisdiction compliance not verified" label until the profile is withdrawn or overdue. It
+  never means the project is compliant or approved. Design: ADR 0008.
 
 ## Configuration
 

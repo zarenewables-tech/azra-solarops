@@ -8,7 +8,13 @@ from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
-from azra_api.rules.models import JurisdictionLevel, PackStatus, SourceRegion, SourceStatus
+from azra_api.rules.models import (
+    JurisdictionLevel,
+    PackStatus,
+    ProfileStatus,
+    SourceRegion,
+    SourceStatus,
+)
 from calculation_engine.rules import RuleKey
 
 Text200 = Annotated[str, Field(min_length=1, max_length=200)]
@@ -217,5 +223,99 @@ class PackOut(PackSummary):
     rules: list[RuleOut]
     publish_problems: list[str]
     test_report: list[dict[str, Any]] | None
+    created_at: datetime
+    updated_at: datetime
+
+
+# ---- jurisdiction profiles -----------------------------------------------------------------
+
+
+class CodeEditionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: Annotated[str, Field(max_length=120)]
+    edition: Annotated[str, Field(max_length=60)] = ""
+    amendments: Annotated[str, Field(max_length=500)] = ""
+    adopted_from: date | None = None
+    evidence: Annotated[str, Field(max_length=1000)] = ""
+
+
+class ChecklistItemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item: Annotated[str, Field(max_length=500)]
+    evidence: Annotated[str, Field(max_length=1000)] = ""
+
+
+class EvidenceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: Annotated[str, Field(max_length=300)]
+    url: Annotated[str, Field(max_length=1000)] = ""
+    accessed: date | None = None
+
+
+class ProfileFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Text200 | None = None
+    jurisdiction_level: JurisdictionLevel | None = None
+    state_region: Annotated[str, Field(max_length=120)] | None = None
+    county_city: Annotated[str, Field(max_length=120)] | None = None
+    authority_name: Annotated[str, Field(max_length=200)] | None = None
+    utility_name: Annotated[str, Field(max_length=200)] | None = None
+    regulator_name: Annotated[str, Field(max_length=200)] | None = None
+    code_editions: Annotated[list[CodeEditionIn], Field(max_length=30)] | None = None
+    checklist_items: Annotated[list[ChecklistItemIn], Field(max_length=100)] | None = None
+    evidence: Annotated[list[EvidenceIn], Field(max_length=50)] | None = None
+    notes: Annotated[str, Field(max_length=4000)] | None = None
+    recommended_rule_pack_id: uuid.UUID | None = None
+    review_due_at: date | None = None
+    change_summary: Annotated[str, Field(max_length=4000)] | None = None
+
+
+class ProfileIn(ProfileFields):
+    profile_key: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,79}$")]
+    profile_version: Annotated[str, Field(pattern=r"^[0-9A-Za-z][0-9A-Za-z.\-]{0,29}$")]
+    name: Text200
+    country_code: Annotated[str, Field(pattern="^(IN|US)$")]
+    jurisdiction_level: JurisdictionLevel
+
+
+class ProfileSummary(BaseModel):
+    id: uuid.UUID
+    profile_key: str
+    profile_version: str
+    name: str
+    label: str
+    country_code: str
+    jurisdiction_level: JurisdictionLevel
+    state_region: str
+    county_city: str
+    authority_name: str
+    utility_name: str
+    status: ProfileStatus
+    current: bool
+    review_due_at: date | None
+    verified_at: datetime | None
+
+
+class ProfileOut(ProfileSummary):
+    regulator_name: str
+    code_editions: list[dict[str, Any]]
+    checklist_items: list[dict[str, Any]]
+    evidence: list[dict[str, Any]]
+    notes: str
+    recommended_rule_pack: PackSummary | None
+    change_summary: str
+    previous_version_id: uuid.UUID | None
+    created_by: PersonRef | None
+    submitted_by: PersonRef | None
+    submitted_at: datetime | None
+    verified_by: PersonRef | None
+    review_note: str
+    withdrawn_by: PersonRef | None
+    withdrawn_at: datetime | None
+    review_problems: list[str]
     created_at: datetime
     updated_at: datetime

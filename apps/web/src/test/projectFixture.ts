@@ -53,6 +53,8 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
       acknowledged_by: null,
       acknowledged_at: null,
       acknowledgement_statement: "I understand that no verified jurisdiction profile exists.",
+      profile: null,
+      link_statement: "I confirm that this verified jurisdiction profile covers this project.",
     },
     rule_pack: null,
     rule_pack_statement: "I confirm that this rule pack applies to this project.",

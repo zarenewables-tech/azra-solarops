@@ -40,6 +40,7 @@ from azra_api.projects.schemas import (
     IntakeItemOut,
     IntakeReport,
     JurisdictionState,
+    LinkedProfile,
     PersonRef,
     ProjectOut,
     ProjectRulePack,
@@ -47,6 +48,7 @@ from azra_api.projects.schemas import (
     USAuthorityDetails,
 )
 from azra_api.rules import service as rules
+from azra_api.rules.models import JurisdictionProfile
 
 UNVERIFIED_LABEL = "Engineering worksheet — jurisdiction compliance not verified"
 VERIFIED_LABEL = "Jurisdiction profile verified — engineer review still required before issue"
@@ -406,6 +408,14 @@ def update_authority(
         return profile
     profile.details = details
     summary = "Authority details updated"
+    if profile.profile_id is not None:
+        # The linked profile was confirmed for the previous details; link it again after review.
+        profile.profile_id = None
+        profile.profile_version = None
+        profile.verified_status = VerifiedStatus.UNVERIFIED
+        profile.verified_by = None
+        profile.verified_at = None
+        summary += " (jurisdiction profile unlinked for re-review)"
     if profile.unverified_acknowledged_at is not None:
         # The acknowledgement covered the previous data; a reviewer must look again.
         profile.unverified_acknowledged_at = None
@@ -419,7 +429,7 @@ def acknowledge_unverified(
     db: Session, *, project: Project, actor: User, ip: str | None
 ) -> ProjectAuthorityProfile:
     profile = get_authority(db, project)
-    if profile.verified_status == VerifiedStatus.VERIFIED:
+    if effective_status(db, profile) == VerifiedStatus.VERIFIED:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "This project already uses a verified jurisdiction profile."
         )
@@ -437,19 +447,112 @@ def acknowledge_unverified(
     return profile
 
 
+LINK_STATEMENT = (
+    "I confirm that this verified jurisdiction profile covers this project's site, authority and"
+    " utility. Software checks are not authority approval; final issue still needs authorised"
+    " engineer review."
+)
+_EXPIRED_MESSAGE = (
+    "The linked jurisdiction profile is no longer current (withdrawn or past its re-review date)."
+    " Outputs are labelled as unverified until a current profile is linked."
+)
+
+
+def linked_profile(db: Session, profile: ProjectAuthorityProfile) -> JurisdictionProfile | None:
+    return db.get(JurisdictionProfile, profile.profile_id) if profile.profile_id else None
+
+
+def effective_status(db: Session, profile: ProjectAuthorityProfile) -> VerifiedStatus:
+    """The stored status, except that a link to a profile that is no longer current (withdrawn
+    or past its re-review date) counts as expired (blueprint 3: "missing, expired or not
+    verified")."""
+    if profile.verified_status != VerifiedStatus.VERIFIED:
+        return profile.verified_status
+    linked = linked_profile(db, profile)
+    if linked is None or not rules.profile_current(linked):
+        return VerifiedStatus.EXPIRED
+    return VerifiedStatus.VERIFIED
+
+
 def jurisdiction_state(
-    profile: ProjectAuthorityProfile, people: dict[uuid.UUID, PersonRef]
+    db: Session, profile: ProjectAuthorityProfile, people: dict[uuid.UUID, PersonRef]
 ) -> JurisdictionState:
-    verified = profile.verified_status == VerifiedStatus.VERIFIED
+    current = effective_status(db, profile)
+    verified = current == VerifiedStatus.VERIFIED
     ack_by = profile.unverified_acknowledged_by
+    linked = linked_profile(db, profile)
+    message = ""
+    if current == VerifiedStatus.EXPIRED:
+        message = _EXPIRED_MESSAGE
+    elif not verified:
+        message = _UNVERIFIED_MESSAGE[profile.country_code]
     return JurisdictionState(
-        verified_status=profile.verified_status,
+        verified_status=current,
         label=VERIFIED_LABEL if verified else UNVERIFIED_LABEL,
-        message="" if verified else _UNVERIFIED_MESSAGE[profile.country_code],
+        message=message,
         acknowledged=profile.unverified_acknowledged_at is not None,
         acknowledged_by=people.get(ack_by) if ack_by else None,
         acknowledged_at=profile.unverified_acknowledged_at,
         acknowledgement_statement=ACKNOWLEDGEMENT_STATEMENT,
+        profile=LinkedProfile(
+            id=linked.id,
+            label=f"{linked.name} v{linked.profile_version}",
+            status=linked.status.value,
+            review_due_at=linked.review_due_at,
+            linked_by=people.get(profile.verified_by) if profile.verified_by else None,
+            linked_at=profile.verified_at,
+            problem=None if verified else _EXPIRED_MESSAGE,
+        )
+        if linked
+        else None,
+        link_statement=LINK_STATEMENT,
+    )
+
+
+def link_jurisdiction_profile(
+    db: Session,
+    *,
+    project: Project,
+    actor: User,
+    profile_id: uuid.UUID | None,
+    ip: str | None,
+) -> None:
+    authority = get_authority(db, project)
+    if profile_id is None:
+        if authority.profile_id is None:
+            return
+        authority.profile_id = None
+        authority.profile_version = None
+        authority.verified_status = VerifiedStatus.UNVERIFIED
+        authority.verified_by = None
+        authority.verified_at = None
+        record_activity(
+            db, project, actor, "project.jurisdiction_profile_unlinked",
+            "Jurisdiction profile unlinked; outputs are labelled unverified", ip=ip,
+        )  # fmt: skip
+        return
+    linked = rules.get_profile_or_404(db, profile_id, admin=False)
+    problem = rules.profile_problem(linked, project)
+    if problem:
+        raise HTTPException(status.HTTP_409_CONFLICT, problem)
+    authority.profile_id = linked.id
+    authority.profile_version = linked.profile_version
+    authority.verified_status = VerifiedStatus.VERIFIED
+    authority.verified_by = actor.id
+    authority.verified_at = utcnow()
+    record_activity(
+        db,
+        project,
+        actor,
+        "project.jurisdiction_profile_linked",
+        f"Verified jurisdiction profile {linked.name} v{linked.profile_version} linked",
+        {
+            "profile_id": str(linked.id),
+            "version": linked.profile_version,
+            "review_due_at": linked.review_due_at.isoformat() if linked.review_due_at else None,
+            "statement": LINK_STATEMENT,
+        },
+        ip=ip,
     )
 
 
@@ -629,7 +732,7 @@ def evaluate(db: Session, project: Project) -> intake_policy.IntakeResult:
             required_deliverable_count=required_deliverables,
             file_categories=categories,
             authority_details=profile.details,
-            verified_status=profile.verified_status,
+            verified_status=effective_status(db, profile),
             unverified_acknowledged=profile.unverified_acknowledged_at is not None,
         )
     )
@@ -773,6 +876,7 @@ def detail(db: Session, project: Project) -> ProjectOut:
             project.created_by,
             profile.unverified_acknowledged_by,
             profile.rule_pack_selected_by,
+            profile.verified_by,
         },
     )
     india = us = None
@@ -824,7 +928,7 @@ def detail(db: Session, project: Project) -> ProjectOut:
             profile_id=profile.profile_id,
             profile_version=profile.profile_version,
         ),
-        jurisdiction=jurisdiction_state(profile, people),
+        jurisdiction=jurisdiction_state(db, profile, people),
         rule_pack=project_rule_pack(db, project, profile, people),
         rule_pack_statement=RULE_PACK_STATEMENT,
         deliverables=[DeliverableOut.model_validate(d) for d in deliverables],

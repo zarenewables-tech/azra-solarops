@@ -224,6 +224,16 @@ class AuthorityUpdate(BaseModel):
     us: USAuthorityDetails | None = None
 
 
+class LinkedProfile(BaseModel):
+    id: uuid.UUID
+    label: str
+    status: str
+    review_due_at: date | None
+    linked_by: PersonRef | None
+    linked_at: datetime | None
+    problem: str | None
+
+
 class JurisdictionState(BaseModel):
     verified_status: VerifiedStatus
     label: str
@@ -232,6 +242,8 @@ class JurisdictionState(BaseModel):
     acknowledged_by: PersonRef | None
     acknowledged_at: datetime | None
     acknowledgement_statement: str
+    profile: LinkedProfile | None
+    link_statement: str
 
 
 class AuthorityOut(BaseModel):
@@ -243,6 +255,15 @@ class AuthorityOut(BaseModel):
 
 
 class AcknowledgeRequest(BaseModel):
+    confirm: Literal[True]
+
+
+class JurisdictionProfileLink(BaseModel):
+    """Link (or unlink, with ``null``) a verified jurisdiction profile to the project."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    profile_id: uuid.UUID | None
     confirm: Literal[True]
 
 

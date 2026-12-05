@@ -168,3 +168,75 @@ class RulePackRule(UUIDPrimaryKey, Timestamps, Base):
     test_cases: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     test_case_reference: Mapped[str] = mapped_column(String(500), default="")
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), _user_fk())
+
+
+class ProfileStatus(StrEnum):
+    DRAFT = "draft"
+    IN_REVIEW = "in_review"
+    VERIFIED = "verified"
+    WITHDRAWN = "withdrawn"
+
+
+class JurisdictionProfile(UUIDPrimaryKey, Timestamps, Base):
+    """A versioned state/DISCOM (India) or AHJ/utility (US) profile (blueprint 4.2, 5.2, 20.5).
+
+    Records what a competent reviewer confirmed for one jurisdiction: the authority and
+    utility, the adopted code editions with evidence, and the submission checklist. Like rule
+    packs it is platform data, verified by a second platform admin, locked once verified, and
+    due for re-review on ``review_due_at``. After that date projects show it as expired.
+    """
+
+    __tablename__ = "jurisdiction_profiles"
+    __table_args__ = (
+        UniqueConstraint("profile_key", "profile_version", name="uq_jurisdiction_profile_version"),
+        CheckConstraint("country_code IN ('IN', 'US')", name="country_code_known"),
+        CheckConstraint(
+            "status NOT IN ('verified', 'withdrawn') OR (verified_by IS NOT NULL AND"
+            " verified_at IS NOT NULL AND submitted_by IS NOT NULL AND verified_by <>"
+            " submitted_by AND review_due_at IS NOT NULL)",
+            name="verified_is_reviewed",
+        ),
+        Index("ix_jurisdiction_profiles_country_status", "country_code", "status"),
+    )
+
+    profile_key: Mapped[str] = mapped_column(String(80))
+    profile_version: Mapped[str] = mapped_column(String(30))
+    name: Mapped[str] = mapped_column(String(200))
+    country_code: Mapped[str] = mapped_column(String(2))
+    jurisdiction_level: Mapped[JurisdictionLevel] = mapped_column(
+        string_enum(JurisdictionLevel, "profile_jurisdiction_level")
+    )
+    state_region: Mapped[str] = mapped_column(String(120), default="")
+    county_city: Mapped[str] = mapped_column(String(120), default="")
+    # India: electrical inspector / CEIG office; US: AHJ / building department.
+    authority_name: Mapped[str] = mapped_column(String(200), default="")
+    # India: DISCOM / distribution licensee; US: utility / interconnection provider.
+    utility_name: Mapped[str] = mapped_column(String(200), default="")
+    # India: SERC; US: state adopting body. Free text as the evidence names it.
+    regulator_name: Mapped[str] = mapped_column(String(200), default="")
+    # [{"code", "edition", "amendments", "adopted_from", "evidence"}]
+    code_editions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    # [{"item", "evidence"}] — the authority's/utility's submission checklist, as published.
+    checklist_items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    # [{"label", "url", "accessed"}]
+    evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    recommended_rule_pack_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("rule_packs.id", ondelete="RESTRICT")
+    )
+    change_summary: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[ProfileStatus] = mapped_column(
+        string_enum(ProfileStatus, "jurisdiction_profile_status"), default=ProfileStatus.DRAFT
+    )
+    previous_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("jurisdiction_profiles.id", ondelete="RESTRICT")
+    )
+    review_due_at: Mapped[date | None] = mapped_column(Date)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), _user_fk())
+    submitted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), _user_fk())
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), _user_fk())
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    withdrawn_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), _user_fk())
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
