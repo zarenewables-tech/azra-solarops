@@ -47,6 +47,7 @@ function PackageDetail({
     queryFn: () => documentsApi.get(orgId, projectId, revisionId, summary.id),
   });
   const pkg: DocumentPackage | undefined = detail.data;
+  const sld = pkg?.documents.find((d) => d.document_type === "single_line_diagram");
   const now = useNow(summary.status === "generating");
   const waiting =
     summary.status === "generating" &&
@@ -124,6 +125,14 @@ function PackageDetail({
                         CSV<span className="sr-only"> of {d.title}</span>
                       </a>
                     ) : null}
+                    {d.dxf_file_id ? (
+                      <a
+                        className="underline"
+                        href={documentsApi.fileUrl(orgId, projectId, d.dxf_file_id)}
+                      >
+                        DXF<span className="sr-only"> of {d.title}</span>
+                      </a>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -131,11 +140,29 @@ function PackageDetail({
           </table>
         </div>
       ) : null}
+      {sld?.svg_file_id ? (
+        <figure className="space-y-1">
+          <figcaption className="text-sm font-semibold">
+            Single-line diagram preview (template)
+          </figcaption>
+          <div className="overflow-x-auto rounded-md border border-slate-200 bg-white p-2">
+            <img
+              src={documentsApi.fileUrl(orgId, projectId, sld.svg_file_id)}
+              alt="Template single-line diagram generated from this revision's strings, inverters and cable runs"
+              className="max-w-none"
+            />
+          </div>
+          <p className="text-xs text-slate-500">
+            Protection devices, isolators, earthing and metering are not drawn. The responsible
+            engineer completes and checks the diagram. The DXF file is DXF, not DWG.
+          </p>
+        </figure>
+      ) : null}
       {pkg && pkg.status === "ready" ? (
         <p className="text-xs break-all text-slate-500">
           Built from a snapshot of this revision (fingerprint {pkg.input_sha256.slice(0, 16)}…),
-          document engine {pkg.document_engine_version}, templates {pkg.template_version}. PDFs are
-          PDF only; they are not DWG files.
+          document engine {pkg.document_engine_version}, templates {pkg.template_version}. PDF and
+          DXF files are not DWG files.
         </p>
       ) : null}
     </div>
@@ -188,10 +215,10 @@ export function DocumentPackages({
       }
     >
       <p className="mb-3 text-sm text-slate-600">
-        Builds the package index, equipment, string and cable schedules, and a report for the latest
-        run of each calculation, from this revision exactly as it is now. Every page is marked as a
-        draft. Checked-by and approved-by stay blank: generating a package never approves or issues
-        anything.
+        Builds the package index, a template single-line diagram, equipment, string and cable
+        schedules, a bill of quantities and a report for the latest run of each calculation, from
+        this revision exactly as it is now. Every page is marked as a draft. Checked-by and
+        approved-by stay blank: generating a package never approves or issues anything.
       </p>
       {generate.isError ? <Alert tone="error">{errorText(generate.error)}</Alert> : null}
       {packages.isPending ? <p className="text-sm text-slate-600">Loading packages…</p> : null}

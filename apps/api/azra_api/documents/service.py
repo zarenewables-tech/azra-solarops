@@ -321,6 +321,7 @@ def gather(db: Session, project: Project, rev: DesignRevision, actor: User) -> P
             for r in runs
         ],
         expected_modules=[(m.key, m.title) for m in calculations.MODULES.values()],
+        currency=project.currency,
     )
 
 
@@ -419,6 +420,8 @@ def package_detail(db: Session, package: DocumentPackage) -> PackageOut:
                 template_version=d.template_version,
                 file_id=d.file_id,
                 csv_file_id=d.csv_file_id,
+                dxf_file_id=d.dxf_file_id,
+                svg_file_id=d.svg_file_id,
                 sha256=d.sha256,
                 approved_by=None,
                 approved_at=d.approved_at,

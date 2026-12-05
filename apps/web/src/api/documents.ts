@@ -10,7 +10,9 @@ export type DocumentType =
   | "equipment_schedule"
   | "string_schedule"
   | "cable_schedule"
-  | "calculation_report";
+  | "calculation_report"
+  | "single_line_diagram"
+  | "boq";
 
 export interface Job {
   id: string;
@@ -34,6 +36,8 @@ export interface GeneratedDocument {
   template_version: string;
   file_id: string;
   csv_file_id: string | null;
+  dxf_file_id: string | null;
+  svg_file_id: string | null;
   sha256: string;
   approved_by: PersonRef | null;
   approved_at: string | null;

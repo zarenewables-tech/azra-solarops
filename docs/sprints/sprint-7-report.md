@@ -62,3 +62,34 @@ Upgrade, downgrade and re-upgrade run on PostgreSQL 17; `alembic check` reports 
 
 - No logo upload yet; the organisation's display name is used.
 - Reports show stored results only; protection schedule and BOQ are not in the package yet.
+
+# Part 2: single-line diagram, BOQ and DXF
+
+## Implemented
+
+- Template single-line diagram built from the revision's strings, inverters and cable runs
+  (arrays → inverters → AC nodes, cables labelled). One geometry feeds a PDF sheet, an SVG
+  preview on the design screen and a DXF file (R2013, mm, named layers). Missing inverters,
+  strings or AC runs show notes; protection, isolators, earthing and metering are not drawn
+  and the sheet says so. ADR 0010.
+- Unpriced bill of quantities (PDF and CSV) from structured quantities only, with notices for
+  module-count mismatches, missing cable lengths and conductor counts.
+- Package order: index, SLD, equipment, string and cable schedules, BOQ, calculation reports.
+- DXF and PDF bytes are reproducible for the same snapshot. Nothing is labelled DWG.
+
+## Database migration
+
+`migrations/versions/20261205_0009_sld_and_boq_documents.py` (revision `9c2d4e6f8a10`, follows
+`3e8a6d1f9c54`): `dxf_file_id` and `svg_file_id` on `generated_documents`, and the new document
+types. Upgrade, downgrade and re-upgrade run on PostgreSQL 17; `alembic check` reports no drift.
+
+## Tests (actual results, part 2)
+
+- `uv run pytest`: 270 passed, 1 skipped (no signed golden cases).
+- `npm test`: 59 passed (SLD preview and DXF link).
+- ruff, ruff format, mypy --strict, eslint, prettier, tsc, vite build: clean.
+
+## Needs Azra engineering verification
+
+- SLD template conventions, symbols and title block; sample drawings (blueprint 32 item 8).
+- Protection, earthing and metering data model before anything is drawn for them.

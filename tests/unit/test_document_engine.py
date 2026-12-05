@@ -6,10 +6,14 @@
 
 from __future__ import annotations
 
+import io
 from datetime import UTC, date, datetime
+from xml.sax.saxutils import escape
 
+import ezdxf
 from reportlab.lib.pagesizes import A4, landscape, letter
 
+from document_engine.dxf import render_dxf
 from document_engine.model import DocumentType
 from document_engine.package import (
     CableItem,
@@ -18,11 +22,13 @@ from document_engine.package import (
     ResultRow,
     RunItem,
     StringItem,
+    boq_rows,
     build_package,
     length_text,
     package_notices,
 )
 from document_engine.render import csv_cell, page_size, pdf_text, render_csv, render_pdf
+from document_engine.sld import build_sld, to_svg
 
 UNVERIFIED = "Engineering worksheet — jurisdiction compliance not verified"
 VERIFIED = "Jurisdiction profile verified — engineer review still required before issue"
@@ -130,9 +136,11 @@ def test_package_order_numbers_and_blank_signatures() -> None:
     docs = build_package(package())
     assert [d.document_type for d in docs] == [
         DocumentType.PACKAGE_INDEX,
+        DocumentType.SINGLE_LINE_DIAGRAM,
         DocumentType.EQUIPMENT_SCHEDULE,
         DocumentType.STRING_SCHEDULE,
         DocumentType.CABLE_SCHEDULE,
+        DocumentType.BOQ,
         DocumentType.CALCULATION_REPORT,
     ]
     assert docs[-1].title_block.document_number == "PRJ-0001-CALC-PV-STRINGS"
@@ -207,7 +215,7 @@ def test_pdf_text_keeps_symbols_readable() -> None:
 
 def test_csv_has_bom_and_header() -> None:
     docs = build_package(package())
-    data = render_csv(docs[2].tables[0])
+    data = render_csv(docs[3].tables[0])
     assert data.startswith(b"\xef\xbb\xbf")
     lines = data.decode("utf-8-sig").splitlines()
     assert lines[0].startswith("Inverter,MPPT,Module")
@@ -225,6 +233,150 @@ def test_csv_neutralises_formulas() -> None:
     evil = package(
         cables=[CableItem(tag="=cmd", circuit_kind="dc", phase="dc", from_label="+x", to_label="B")]
     )
-    data = render_csv(build_package(evil)[3].tables[0]).decode("utf-8-sig")
+    data = render_csv(build_package(evil)[4].tables[0]).decode("utf-8-sig")
     assert "'=cmd" in data
     assert "'+x" in data
+
+
+# SYNTHETIC TEST FIXTURE — not design data
+AC_RUNS = [
+    CableItem(
+        tag="C2",
+        circuit_kind="ac_inverter_output",
+        phase="three_phase",
+        from_label="inv-1",
+        to_label="ACDB",
+        one_way_length_m="20",
+        cable="SYN 16 (16 mm²), SYNTHETIC table",
+    ),
+    CableItem(
+        tag="C3",
+        circuit_kind="ac_feeder",
+        phase="three_phase",
+        from_label="ACDB",
+        to_label="Main panel",
+        one_way_length_m="45",
+    ),
+]
+
+
+def test_sld_follows_the_structured_data() -> None:
+    strings = [
+        StringItem(
+            inverter="INV-1 SYN SYN-I",
+            mppt_number=m,
+            modules_per_string=10,
+            parallel_string_count=2,
+            module="SYN-M",
+        )
+        for m in (2, 1)
+    ]
+    drawing = build_sld(package(strings=strings, cables=[*AC_RUNS]))
+    kinds = [b.kind for b in drawing.boxes]
+    assert kinds.count("array") == 2
+    assert kinds.count("inverter") == 1
+    nodes = {b.lines[0]: b for b in drawing.boxes if b.kind == "node"}
+    assert set(nodes) == {"ACDB", "Main panel"}
+    inverter = next(b for b in drawing.boxes if b.kind == "inverter")
+    # Placed by distance from the inverter (tag matched without regard to case).
+    assert inverter.x < nodes["ACDB"].x < nodes["Main panel"].x
+    labels = [w.label for w in drawing.wires if w.kind == "ac"]
+    assert labels == ["C2 / SYN 16 (16 mm²) / 20 m", "C3 / 45 m"]
+    arrays = [b.lines[0] for b in drawing.boxes if b.kind == "array"]
+    assert arrays == ["PV strings - MPPT 1", "PV strings - MPPT 2"]
+    assert any("Not shown: protection devices" in n for n in drawing.notes)
+
+
+def test_sld_says_what_is_missing() -> None:
+    drawing = build_sld(package(strings=[], equipment=[], cables=[AC_RUNS[1]]))
+    assert "No inverter is recorded on this revision." in drawing.notes
+    assert "No strings are recorded on this revision." in drawing.notes
+    assert any("No AC cable run starts at an inverter" in n for n in drawing.notes)
+
+
+def test_svg_preview_shows_missing_data_notes() -> None:
+    drawing = build_sld(package(strings=[], equipment=[], cables=[AC_RUNS[1]]))
+    svg = to_svg(drawing)
+    for note in drawing.notes:
+        assert escape(note) in svg
+    assert "No strings are recorded on this revision." in svg
+
+
+def test_svg_escapes_text() -> None:
+    evil = [
+        CableItem(
+            tag="<script>",
+            circuit_kind="ac_feeder",
+            phase="single_phase",
+            from_label="INV-1",
+            to_label="<b>x</b>",
+            one_way_length_m="1",
+        )
+    ]
+    svg = to_svg(build_sld(package(cables=evil)))
+    assert "<script>" not in svg
+    assert "&lt;script&gt;" in svg
+
+
+def test_dxf_is_reproducible_with_layers_and_no_dwg_claim() -> None:
+    doc = build_package(package(cables=[*AC_RUNS]))[1]
+    data = render_dxf(doc)
+    assert data == render_dxf(doc)
+    parsed = ezdxf.read(io.StringIO(data.decode()))
+    layers = {layer.dxf.name for layer in parsed.layers}
+    assert {"PV_ARRAY", "INVERTER", "AC_NODE", "AC_CABLE", "TITLE"} <= layers
+    texts = [e.dxf.text for e in parsed.modelspace().query("TEXT")]
+    assert "DXF export. This is not a DWG file." in texts
+    assert any("Approved by: (blank until approved)" in t for t in texts)
+
+
+def test_boq_uses_structured_quantities_only() -> None:
+    module = EquipmentItem(
+        tag="",
+        equipment_type="module",
+        manufacturer="SYN",
+        model="SYN-M",
+        quantity=25,
+        verified_status="verified",
+        source_type="catalogue",
+    )
+    inp = package(
+        equipment=[module],
+        strings=[
+            StringItem(
+                inverter="INV",
+                mppt_number=1,
+                modules_per_string=10,
+                parallel_string_count=2,
+                module="SYN SYN-M",
+            )
+        ],
+        cables=[
+            *AC_RUNS,
+            CableItem(
+                tag="C4",
+                circuit_kind="dc_string",
+                phase="dc",
+                from_label="A",
+                to_label="B",
+                cable="SYN 16 (16 mm²), SYNTHETIC table",
+                one_way_length_m="5",
+            ),
+            CableItem(tag="C5", circuit_kind="dc_string", phase="dc", from_label="A", to_label="B"),
+        ],
+        currency="INR",
+    )
+    rows, notices = boq_rows(inp)
+    assert ["module", "SYN SYN-M", "20", "nos", "String layout (modules in strings)"] in rows
+    assert ["strings", "PV strings", "2", "nos", "String layout"] in rows
+    assert [
+        "cable",
+        "SYN 16 (16 mm²), SYNTHETIC table",
+        "25",
+        "m route (one-way)",
+        "Cable runs: sum of route lengths",
+    ] in rows
+    assert any("quantity entered (25) differs from the string layout (20)" in n for n in notices)
+    assert any("C5: route length not entered" in n for n in notices)
+    assert any("Conductor count" in n for n in notices)
+    assert not any(r[0] in {"mounting", "rail", "tray"} for r in rows)

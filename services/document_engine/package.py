@@ -130,6 +130,7 @@ class PackageInput(BaseModel):
     runs: list[RunItem]
     # Modules a complete package reports on: (module_key, title).
     expected_modules: list[tuple[str, str]]
+    currency: str = ""
 
 
 def _dash(value: object | None) -> str:
@@ -436,6 +437,97 @@ def calculation_report(inp: PackageInput, run: RunItem) -> Document:
     )
 
 
+def boq_rows(inp: PackageInput) -> tuple[list[list[str]], list[str]]:
+    """Quantities supported by structured inputs only (blueprint 18). Nothing is priced and
+    nothing is inferred from capacity (no rails, clamps, trays, trenches or steel)."""
+    rows: list[list[str]] = []
+    notices: list[str] = []
+    in_strings: dict[str, int] = {}
+    for s in inp.strings:
+        in_strings[s.module] = in_strings.get(s.module, 0) + (
+            s.modules_per_string * s.parallel_string_count
+        )
+    for e in sorted(inp.equipment, key=lambda e: (e.equipment_type, e.tag, e.model)):
+        label = " ".join(x for x in (e.tag, e.manufacturer, e.model) if x)
+        qty = "-" if e.quantity is None else str(e.quantity)
+        rows.append([e.equipment_type, label, qty, "nos", "Equipment entry on the revision"])
+        if (
+            e.equipment_type == "module"
+            and label in in_strings
+            and e.quantity is not None
+            and e.quantity != in_strings[label]
+        ):
+            notices.append(
+                f"{label}: quantity entered ({e.quantity}) differs from the string layout"
+                f" ({in_strings[label]}). Engineer review required."
+            )
+        if e.quantity is None:
+            notices.append(f"{label}: quantity not entered.")
+    for module, count in sorted(in_strings.items()):
+        rows.append(["module", module, str(count), "nos", "String layout (modules in strings)"])
+    strings = sum(s.parallel_string_count for s in inp.strings)
+    if strings:
+        rows.append(["strings", "PV strings", str(strings), "nos", "String layout"])
+    by_cable: dict[str, Decimal] = {}
+    for c in inp.cables:
+        key = c.cable or f"{c.tag}: cable not selected"
+        if c.one_way_length_m is None:
+            notices.append(f"Cable run {c.tag}: route length not entered; not in the BOQ.")
+            continue
+        by_cable[key] = by_cable.get(key, Decimal(0)) + Decimal(c.one_way_length_m)
+    for key, total in sorted(by_cable.items()):
+        rows.append(
+            ["cable", key, str(total), "m route (one-way)", "Cable runs: sum of route lengths"]
+        )
+    if inp.cables:
+        notices.append(
+            "Cable quantities are one-way route lengths. Conductor count, spare length and"
+            " terminations are not applied; the engineer sets them."
+        )
+    return rows, notices
+
+
+def boq(inp: PackageInput) -> Document:
+    rows, notices = boq_rows(inp)
+    number = document_number(inp.project_number, DocumentType.BOQ)
+    return Document(
+        document_type=DocumentType.BOQ,
+        template_version=TEMPLATE_VERSION,
+        title_block=_title_block(inp, DOCUMENT_TITLES[DocumentType.BOQ], number),
+        sections=[
+            Section(
+                heading="Quantities from structured data",
+                paragraphs=[
+                    "Only quantities supported by the revision's structured inputs are listed."
+                    " Mounting, rails, clamps, trays, trenches and structural items are not"
+                    " inferred; add them by manual take-off.",
+                    f"Not priced. Rates, tax and currency ({inp.currency or 'not set'}) are"
+                    " added during estimating.",
+                ],
+                notices=notices,
+                table=Table(
+                    columns=["Category", "Item", "Qty", "Unit", "Source"],
+                    rows=rows,
+                    widths=[1, 3.4, 0.8, 1.4, 2.6],
+                ),
+            )
+        ],
+    )
+
+
+def single_line_diagram(inp: PackageInput) -> Document:
+    from .sld import build_sld
+
+    drawing = build_sld(inp)
+    number = document_number(inp.project_number, DocumentType.SINGLE_LINE_DIAGRAM)
+    return Document(
+        document_type=DocumentType.SINGLE_LINE_DIAGRAM,
+        template_version=TEMPLATE_VERSION,
+        title_block=_title_block(inp, DOCUMENT_TITLES[DocumentType.SINGLE_LINE_DIAGRAM], number),
+        sections=[Section(heading="Diagram", notices=drawing.notes, drawing=drawing)],
+    )
+
+
 def package_index(inp: PackageInput, documents: list[Document]) -> Document:
     number = document_number(inp.project_number, DocumentType.PACKAGE_INDEX)
     listed = [(number, DOCUMENT_TITLES[DocumentType.PACKAGE_INDEX])] + [
@@ -471,7 +563,13 @@ def package_index(inp: PackageInput, documents: list[Document]) -> Document:
 
 def build_package(inp: PackageInput) -> list[Document]:
     """The package's documents, index first. Order and content depend only on ``inp``."""
-    documents = [equipment_schedule(inp), string_schedule(inp), cable_schedule(inp)]
+    documents = [
+        single_line_diagram(inp),
+        equipment_schedule(inp),
+        string_schedule(inp),
+        cable_schedule(inp),
+        boq(inp),
+    ]
     order = {key: n for n, (key, _) in enumerate(inp.expected_modules)}
     for run in sorted(inp.runs, key=lambda r: (order.get(r.module_key, 99), r.module_key)):
         documents.append(calculation_report(inp, run))

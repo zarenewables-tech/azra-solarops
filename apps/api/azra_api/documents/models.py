@@ -112,6 +112,12 @@ class GeneratedDocument(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
     csv_file_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("files.id", ondelete="RESTRICT")
     )
+    dxf_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("files.id", ondelete="RESTRICT")
+    )
+    svg_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("files.id", ondelete="RESTRICT")
+    )
     sha256: Mapped[str] = mapped_column(String(64))
     approved_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")

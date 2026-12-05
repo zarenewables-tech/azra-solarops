@@ -391,6 +391,8 @@ describe("Draft document package", () => {
         template_version: "1.0.0",
         file_id: "f-1",
         csv_file_id: null,
+        dxf_file_id: null,
+        svg_file_id: null,
         sha256: "c".repeat(64),
         approved_by: null,
         approved_at: null,
@@ -405,7 +407,25 @@ describe("Draft document package", () => {
         template_version: "1.0.0",
         file_id: "f-2",
         csv_file_id: "f-3",
+        dxf_file_id: null,
+        svg_file_id: null,
         sha256: "d".repeat(64),
+        approved_by: null,
+        approved_at: null,
+      },
+      {
+        id: "d-3",
+        document_type: "single_line_diagram",
+        title: "Single-line diagram (template)",
+        document_number: "PRJ-0001-SLD",
+        revision_code: "R0",
+        issue_status: "draft",
+        template_version: "1.0.0",
+        file_id: "f-4",
+        csv_file_id: null,
+        dxf_file_id: "f-5",
+        svg_file_id: "f-6",
+        sha256: "e".repeat(64),
         approved_by: null,
         approved_at: null,
       },
@@ -451,12 +471,20 @@ describe("Draft document package", () => {
     const scope = within(card);
     expect(scope.getByText("Before relying on this package")).toBeInTheDocument();
     expect(scope.getByText(UNVERIFIED)).toBeInTheDocument();
-    expect(scope.getAllByText("Draft · not approved")).toHaveLength(2);
+    expect(scope.getAllByText("Draft · not approved")).toHaveLength(3);
+    expect(scope.getByText("DXF").closest("a")).toHaveAttribute(
+      "href",
+      `${proj}/files/f-5/download`,
+    );
+    expect(scope.getByRole("img", { name: /Template single-line diagram/ })).toHaveAttribute(
+      "src",
+      `${proj}/files/f-6/download`,
+    );
     expect(scope.getByText("CSV").closest("a")).toHaveAttribute(
       "href",
       `${proj}/files/f-3/download`,
     );
-    expect(scope.getByText(/they are not DWG files/)).toBeInTheDocument();
+    expect(scope.getByText(/are not DWG files/)).toBeInTheDocument();
   });
 
   it("explains a failed package", async () => {
