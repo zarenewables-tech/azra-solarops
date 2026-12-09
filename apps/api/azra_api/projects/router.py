@@ -42,6 +42,7 @@ from azra_api.projects.schemas import (
     ProjectUpdate,
     RulePackSelect,
     StatusChange,
+    TeamUpdate,
 )
 
 router = APIRouter(prefix="/organizations/{org_id}/projects", tags=["projects"])
@@ -360,6 +361,29 @@ def change_status(
         actor=ctx.user,
         new_status=body.status,
         note=body.note,
+        ip=client_ip(request),
+    )
+    db.commit()
+    return service.detail(db, project)
+
+
+@router.put("/{project_id}/team", response_model=ProjectOut)
+def update_team(
+    project_id: uuid.UUID,
+    body: TeamUpdate,
+    request: Request,
+    ctx: CanChangeStatus,
+    db: DbSession,
+) -> ProjectOut:
+    """Assign the project manager, design engineer and QA checker (blueprint 7.3)."""
+    project = service.get_project_or_404(db, ctx.organization.id, project_id)
+    service.update_team(
+        db,
+        project=project,
+        actor=ctx.user,
+        project_manager_id=body.project_manager_id,
+        design_engineer_id=body.design_engineer_id,
+        qa_checker_id=body.qa_checker_id,
         ip=client_ip(request),
     )
     db.commit()

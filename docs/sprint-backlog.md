@@ -120,9 +120,9 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 **Done when:** credits are charged once, reconciled and visible to the organisation owner.
 
-## Sprint 10 — Dashboards, monitoring and production hardening
+## Sprint 10 — Dashboards, monitoring and production hardening (report: `docs/sprints/sprint-10-report.md`)
 
-- [ ] PM/management dashboards, workload, QA queue, turnaround analytics
+- [x] PM/management dashboards, workload, QA queue, turnaround analytics (part 1, ADR 0018)
 - [ ] Error and job monitoring; backup/restore drill; security review; pilot deployment
 
 **Done when:** pilot customers can use the platform on live projects with support and rollback plans.

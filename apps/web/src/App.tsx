@@ -16,6 +16,8 @@ import { PortalPage, PortalProjectPage } from "./pages/PortalPages";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { QuotesPage } from "./pages/QuotesPage";
+import { WorkloadPage } from "./pages/WorkloadPage";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { JurisdictionProfilePage } from "./pages/JurisdictionProfilePage";
 import { RulePackPage } from "./pages/RulePackPage";
 import { RulesPage } from "./pages/RulesPage";
@@ -63,6 +65,8 @@ export function App() {
         <Route path="audit" element={<AuditPage />} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="quotes" element={<QuotesPage />} />
+        <Route path="workload" element={<WorkloadPage />} />
+        <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="admin/billing" element={<BillingAdminPage />} />
       </Route>
       <Route path="*" element={<NotFound />} />

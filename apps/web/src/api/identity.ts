@@ -25,6 +25,8 @@ export type Permission =
   | "quotes.read"
   | "quotes.manage"
   | "tax_rates.manage"
+  | "analytics.read"
+  | "workload.manage"
   | "clients.read"
   | "clients.manage"
   | "projects.read"

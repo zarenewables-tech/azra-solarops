@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router";
 import { useAuth } from "../auth/authState";
 import { SystemStatus } from "../components/SystemStatus";
 import { Card } from "../components/ui";
+import { DashboardOverview } from "./dashboardParts";
 
 export function EngineeringNotice() {
   return (
@@ -59,6 +60,18 @@ export function DashboardPage() {
       show: true,
     },
     {
+      to: "/workload",
+      label: "Team & workload",
+      text: "Who is working on what, capacity, unassigned projects and the QA queue.",
+      show: can("analytics.read"),
+    },
+    {
+      to: "/analytics",
+      label: "Reports & analytics",
+      text: "Throughput, turnaround, revisions and QA results over recent months.",
+      show: can("analytics.read"),
+    },
+    {
       to: "/team",
       label: "Team",
       text: "Members, roles and invitations.",
@@ -93,6 +106,7 @@ export function DashboardPage() {
           </div>
         </dl>
       </Card>
+      {can("projects.read") ? <DashboardOverview orgId={org.id} /> : null}
       <Card title="Where to start">
         <ul className="grid gap-3 text-sm sm:grid-cols-2">
           {shortcuts

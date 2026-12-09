@@ -108,6 +108,16 @@ export function AppLayout() {
                 Standards &amp; rules
               </NavLink>
             )}
+            {can("analytics.read") ? (
+              <NavLink to="/workload" className={navClass}>
+                Workload
+              </NavLink>
+            ) : null}
+            {can("analytics.read") ? (
+              <NavLink to="/analytics" className={navClass}>
+                Analytics
+              </NavLink>
+            ) : null}
             {can("members.read") ? (
               <NavLink to="/team" className={navClass}>
                 Team

@@ -36,6 +36,8 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     status: "intake",
     priority: "normal",
     project_manager: null,
+    design_engineer: null,
+    qa_checker: null,
     due_date: null,
     permit_submission_date: null,
     wizard_step: 2,

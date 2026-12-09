@@ -8,6 +8,7 @@ from azra_api.billing import router as billing
 from azra_api.cables import router as cables
 from azra_api.calculations import router as calculations
 from azra_api.clients import router as clients
+from azra_api.dashboards import router as dashboards
 from azra_api.design import router as design
 from azra_api.documents import router as documents
 from azra_api.equipment import router as equipment
@@ -50,3 +51,4 @@ router.include_router(quotes.tax_router)
 router.include_router(quotes.org_router)
 router.include_router(quotes.project_router)
 router.include_router(quotes.portal_router)
+router.include_router(dashboards.router)

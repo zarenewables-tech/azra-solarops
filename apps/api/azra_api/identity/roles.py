@@ -66,6 +66,8 @@ class Permission(StrEnum):
     QUOTES_READ = "quotes.read"
     QUOTES_MANAGE = "quotes.manage"
     TAX_RATES_MANAGE = "tax_rates.manage"
+    ANALYTICS_READ = "analytics.read"
+    WORKLOAD_MANAGE = "workload.manage"
 
 
 ROLE_LABELS: dict[Role, str] = {
@@ -198,6 +200,11 @@ ROLE_PERMISSIONS: dict[Permission, frozenset[Role]] = {
     Permission.QUOTES_MANAGE: _ADMINS | {Role.SALES_ESTIMATOR, Role.PROJECT_MANAGER},
     # The organisation's own tax rates, entered from its accountant's confirmation.
     Permission.TAX_RATES_MANAGE: _ADMINS,
+    # Team workload and management analytics (APP-28, APP-29): everyone's assignments, QA
+    # throughput and turnaround. Management roles only (Sprint 10, ADR 0018).
+    Permission.ANALYTICS_READ: _ADMINS | {Role.PROJECT_MANAGER},
+    # Skills and capacity of team members, used when the PM plans assignments.
+    Permission.WORKLOAD_MANAGE: _ADMINS | {Role.PROJECT_MANAGER},
 }
 
 

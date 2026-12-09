@@ -11,10 +11,11 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
     String,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from azra_api.db.base import Base
@@ -98,6 +99,10 @@ class OrganizationMembership(UUIDPrimaryKey, Timestamps, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "user_id", name="uq_membership_org_user"),
         CheckConstraint(CLIENT_LINK_CHECK, name="client_link"),
+        CheckConstraint(
+            "capacity_active_projects IS NULL OR capacity_active_projects BETWEEN 1 AND 200",
+            name="capacity_range",
+        ),
     )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
@@ -117,6 +122,11 @@ class OrganizationMembership(UUIDPrimaryKey, Timestamps, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
     )
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Team & workload (APP-28): skills and capacity are the organisation's own planning data,
+    # entered by its managers. Capacity counts active project assignments; nothing is assumed
+    # when it is blank (Sprint 10, ADR 0018).
+    skills: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    capacity_active_projects: Mapped[int | None] = mapped_column(Integer)
 
     user: Mapped[User] = relationship(back_populates="memberships", foreign_keys=[user_id])
     organization: Mapped[Organization] = relationship()

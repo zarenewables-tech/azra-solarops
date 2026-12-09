@@ -19,6 +19,7 @@ import { errorText } from "../components/ui/errorText";
 import { IntakeChecklist, JurisdictionBanner, ProjectFiles, StatusBadge } from "./projectParts";
 import { ClientReviewCard } from "./ClientReviewCard";
 import { PackageCompare } from "./PackageCompare";
+import { ProjectTeamCard } from "./ProjectTeamCard";
 import { QuotesCard } from "./QuotesCard";
 import { RulePackCard } from "./RulePackCard";
 
@@ -299,6 +300,7 @@ export function ProjectDetailPage() {
           ) : null}
         </div>
         <div className="space-y-6">
+          <ProjectTeamCard key={p.updated_at} project={p} onChanged={setProject} />
           <Card
             title="Intake checklist"
             actions={
