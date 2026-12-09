@@ -39,6 +39,10 @@ jobs:
       REDIS_URL: redis://localhost:6379/0
       TEST_DATABASE_URL: postgresql+psycopg://azra:azra_ci_password@localhost:5432/azra_test
       TEST_REDIS_URL: redis://localhost:6379/15
+      # The restore drill test runs the PostgreSQL tools inside the service container, so their
+      # version always matches the server.
+      AZRA_TEST_PG_DUMP: docker exec -i ${{ job.services.postgres.id }} pg_dump
+      AZRA_TEST_PG_RESTORE: docker exec -i ${{ job.services.postgres.id }} pg_restore
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7

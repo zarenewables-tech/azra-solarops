@@ -30,6 +30,7 @@ from azra_api.documents.models import (
 )
 from azra_api.files.models import FileCategory, MalwareScanStatus, StoredFile
 from azra_api.files.storage import FileStorage, LocalFileStorage, build_key
+from azra_api.monitoring.recorder import record_error
 from azra_api.reviews.models import ReviewSignoff
 from document_engine.dxf import render_dxf
 from document_engine.model import DocumentType
@@ -253,6 +254,14 @@ def execute(
                 else ("render_error", "The documents could not be generated.")
             )
             logger.exception("document package job %s failed (attempt %s)", job_id, attempt)
+            if not isinstance(exc, JobFailedError):
+                record_error(
+                    session_factory,
+                    exc,
+                    source="job",
+                    route=f"job {job.job_type}",
+                    organization_id=job.organization_id,
+                )
             final = isinstance(exc, JobFailedError) or attempt >= limit
             package = db.get(DocumentPackage, package.id)
             job = db.get(BackgroundJob, job_id)

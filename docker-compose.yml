@@ -95,6 +95,29 @@ services:
       api:
         condition: service_healthy
 
+  monitor:
+    # Runs the monitoring checks every 5 minutes and emails alerts (ADR 0019). Same image.
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    restart: unless-stopped
+    command: ["sh", "-c", "while true; do python -m azra_api.cli monitor; sleep 300; done"]
+    healthcheck:
+      disable: true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-azra}:${POSTGRES_PASSWORD:-azra_local_password}@postgres:5432/${POSTGRES_DB:-azra_solarops}
+      REDIS_URL: redis://redis:6379/0
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    depends_on:
+      api:
+        condition: service_healthy
+
   web:
     build:
       context: .

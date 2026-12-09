@@ -123,7 +123,8 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 ## Sprint 10 — Dashboards, monitoring and production hardening (report: `docs/sprints/sprint-10-report.md`)
 
 - [x] PM/management dashboards, workload, QA queue, turnaround analytics (part 1, ADR 0018)
-- [ ] Error and job monitoring; backup/restore drill; security review; pilot deployment
+- [x] Error and job monitoring, alerts; backup/restore drill (part 2, ADR 0019)
+- [ ] Security review and penetration test plan; pilot deployment (part 3)
 
 **Done when:** pilot customers can use the platform on live projects with support and rollback plans.
 

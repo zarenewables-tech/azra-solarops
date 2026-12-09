@@ -87,10 +87,21 @@ class Settings(BaseSettings):
     # straight after the request (tests and single-process demos).
     job_backend: Literal["rq", "inline"] = "rq"
     file_storage_path: str = "./var/files"
+    # Monitoring (ADR 0019). Alerts go to these addresses, or to every platform admin when blank.
+    alert_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    alert_repeat_minutes: int = Field(default=60, ge=5, le=24 * 60)
+    job_queued_alert_minutes: int = Field(default=15, ge=1, le=24 * 60)
+    job_running_alert_minutes: int = Field(default=30, ge=1, le=24 * 60)
+    # Backups and the restore drill (ADR 0019). Commands may be wrapped, e.g.
+    # "docker compose exec -T postgres pg_dump" on a developer machine.
+    backup_dir: str = "./var/backups"
+    backup_retention_days: int = Field(default=30, ge=1, le=3650)
+    pg_dump_command: str = "pg_dump"
+    pg_restore_command: str = "pg_restore"
     max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
     rate_limit_upload_per_hour: int = Field(default=300, ge=1)
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator("cors_origins", "alert_emails", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
         if isinstance(value, str):

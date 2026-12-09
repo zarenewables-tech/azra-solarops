@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 import uuid
 from collections.abc import Awaitable, Callable
 
@@ -11,6 +12,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
 from azra_api.core.logging import request_id_var
+from azra_api.monitoring.recorder import record_error
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9\-]{8,64}$")
@@ -51,6 +53,7 @@ def install_middleware(app: FastAPI) -> None:
             # Answer here rather than letting Starlette's outer handler do it, so the 500
             # still carries the request id for log correlation. No exception text is returned.
             logger.exception("unhandled error on %s %s", request.method, request.url.path)
+            _record(request, request_id)
             response = JSONResponse(
                 {"detail": "Internal server error", "request_id": request_id},
                 status_code=500,
@@ -73,3 +76,20 @@ def install_middleware(app: FastAPI) -> None:
                 "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"
             )
         return response
+
+
+def _record(request: Request, request_id: str) -> None:
+    """Group the error for the monitoring page (ADR 0019): class, code location and route
+    template only. The exception message and request data are not stored."""
+    exc = sys.exc_info()[1]
+    if exc is None:  # pragma: no cover - only called from an except block
+        return
+    route = request.scope.get("route")
+    template = getattr(route, "path", None) or "unmatched route"
+    record_error(
+        getattr(request.app.state, "session_factory", None),
+        exc,
+        source="api",
+        route=f"{request.method} {template}",
+        request_id=request_id,
+    )
