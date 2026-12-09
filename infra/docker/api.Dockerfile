@@ -7,6 +7,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH"
 RUN pip install --no-cache-dir "uv>=0.11,<0.12"
+# pg_dump/pg_restore for the nightly backup and restore drill (ADR 0019); same major version
+# as the PostgreSQL 17 server.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-17 \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 # Dependencies first for layer caching.

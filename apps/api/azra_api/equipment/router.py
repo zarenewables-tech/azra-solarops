@@ -421,7 +421,7 @@ def upload_datasheet(
 ) -> ModelOut:
     limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
     m = get_model_or_404(db, ctx.organization.id, model_id, for_update=True)
-    inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
+    inspected = file_service.inspect_upload(file, settings)
     previous = db.get(StoredFile, m.datasheet_file_id) if m.datasheet_file_id else None
     if previous is not None and previous.superseded_by_file_id is not None:
         previous = None
@@ -533,7 +533,7 @@ def upload_certificate_evidence(
     limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
     m = get_model_or_404(db, ctx.organization.id, model_id, for_update=True)
     c = _cert_or_404(db, m, cert_id)
-    inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
+    inspected = file_service.inspect_upload(file, settings)
     stored = file_service.store_upload(
         db,
         storage,

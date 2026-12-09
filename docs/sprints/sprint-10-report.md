@@ -137,3 +137,49 @@ pilot.
 - Engage an independent penetration tester (plan attached), and say whether any pilot
   customer requires a CERT-In empanelled auditor.
 - Platform admins set up two-step sign-in at first sign-in to the pilot.
+
+# Part 4 — Pilot deployment
+
+Design: ADR 0021; guide `infra/deployment/pilot-deployment.md`. Status: **part 4 done in
+software. The pilot itself waits for Azra's hosting account, domain, email account and backup
+storage.**
+
+## What works
+
+- **Virus scanning of every upload** with ClamAV before anything is stored. Infected files are
+  refused with the signature name; if the scanner does not answer, the upload is refused with
+  "try again" rather than stored unscanned. The file list shows "Virus-scanned: clean".
+- **Production stack** on one server: automatic HTTPS certificates (Caddy), HTTP→HTTPS,
+  Strict-Transport-Security, only ports 80/443 open, API documentation off, nightly backups at
+  01:30, the monitor, ClamAV.
+- **deploy.sh** (backup, build, start, wait for health), **rollback.sh** (backup, undo newer
+  migrations only after typed confirmation, start the earlier version) and **smoke-test.sh**
+  (read-only outside checks).
+- **Guide** for the server set-up, first deploy, granting the two Azra platform admins, every
+  release, rollback, off-site backup copies, outside uptime check, housekeeping and a **support
+  plan** (contact route, hours, response times, severity handling, lost-phone procedure).
+
+## Defect found and fixed
+
+While preparing the proxy chain, a client could choose its own IP address with an
+`X-Forwarded-For` header (uvicorn trusted every proxy and nginx appended to the client's value).
+Reproduced: forged addresses appeared in the audit log and per-IP limits could be dodged
+(per-account limits still applied). Fixed in nginx and Caddy; re-tested (real address recorded);
+CI now checks it. Security review F-5.
+
+## Checked (actual)
+
+- Real ClamAV 1.5 with our `clamd.conf`: clean PDF → clean; EICAR test file →
+  `Eicar-Test-Signature`; a 40 MB file → clean (proves the raised 55 MB stream limit applies).
+- Caddy 2.10 accepted the Caddyfile (`caddy validate`); `docker compose config` accepted the
+  production file.
+- The full production stack could not be built on this development machine (its network proxy
+  blocks package downloads inside Docker builds), so CI's new **pilot** job deploys it end to
+  end on every change: HTTPS, smoke test, scanning with EICAR blocked, forged-address check,
+  restore drill inside the production image, rollback and roll-forward.
+
+## Needs Azra
+
+- A server (Ubuntu 24.04, 4 vCPU, 8 GB RAM, 100 GB SSD) in the region customers need, the
+  domain name and DNS access, an SMTP account, off-site backup storage, alert recipients, an
+  outside uptime-check service, and names/hours for the support plan.

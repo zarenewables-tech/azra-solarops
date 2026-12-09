@@ -15,6 +15,7 @@ import {
   type IntakeReport,
   type Project,
   type ProjectStatus,
+  type StoredFile,
 } from "../api/projects";
 import { rulesApi } from "../api/rules";
 import { useAuth } from "../auth/authState";
@@ -29,6 +30,13 @@ const STATUS_TONE: Partial<Record<ProjectStatus, "warning" | "success" | "danger
   awaiting_utility: "warning",
   authority_comments_received: "warning",
   cancelled: "danger",
+};
+
+const SCAN_LABELS: Record<StoredFile["malware_scan_status"], string> = {
+  not_scanned: "Not virus-scanned",
+  clean: "Virus-scanned: clean",
+  infected: "Blocked by virus scan",
+  failed: "Virus scan failed",
 };
 
 export function StatusBadge({ status }: { status: ProjectStatus }) {
@@ -427,9 +435,7 @@ export function ProjectFiles({
                 </span>
               </span>
               <span className="text-xs text-slate-500" title={`SHA-256 ${f.sha256}`}>
-                {f.malware_scan_status === "not_scanned"
-                  ? "Not virus-scanned"
-                  : f.malware_scan_status}
+                {SCAN_LABELS[f.malware_scan_status]}
               </span>
             </li>
           ))}

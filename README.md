@@ -3,7 +3,7 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 10 in progress (dashboards, team workload, monitoring, backups and account security done; pilot deployment next).** Identity and teams, clients and project
+> **Status: Sprint 10 in progress (software complete; the pilot deployment waits for Azra's hosting account).** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
 > (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
@@ -312,6 +312,14 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
 - The web container sends a strict Content-Security-Policy and other security headers; CI
   checks them and audits Python and npm dependencies for known vulnerabilities.
 - Security review and penetration test plan: `docs/security/`. Design: ADR 0020.
+
+## Pilot deployment (Sprint 10)
+
+- `docker-compose.prod.yml` runs the whole platform on one server with automatic HTTPS (Caddy),
+  ClamAV virus scanning of every upload, nightly backups and the monitor.
+- `infra/deployment/deploy.sh`, `rollback.sh` and `smoke-test.sh` release, roll back and check a
+  live site. Step-by-step guide with rollback and support plans:
+  `infra/deployment/pilot-deployment.md`. Design: ADR 0021. CI deploys this stack on every change.
 
 ## Logo and title block
 

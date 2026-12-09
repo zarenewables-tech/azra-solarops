@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     pg_restore_command: str = "pg_restore"
     max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
     rate_limit_upload_per_hour: int = Field(default=300, ge=1)
+    # Malware scanning of uploads (ADR 0021). "none" stores files marked "not scanned".
+    malware_scanner: Literal["none", "clamav"] = "none"
+    clamav_host: str = "clamav"
+    clamav_port: int = Field(default=3310, ge=1, le=65535)
+    clamav_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
 
     @field_validator("cors_origins", "alert_emails", mode="before")
     @classmethod

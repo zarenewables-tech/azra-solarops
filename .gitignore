@@ -29,3 +29,8 @@ apps/web/coverage/
 .vscode/*
 !.vscode/extensions.json
 var/
+
+# Pilot deployment state (infra/deployment/deploy.sh)
+.azra-version
+.azra-version.previous
+/backups/

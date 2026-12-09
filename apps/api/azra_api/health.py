@@ -13,6 +13,9 @@ from pydantic import BaseModel
 from redis import Redis
 from sqlalchemy import Engine, text
 
+from azra_api.core.config import Settings
+from azra_api.files import scanner
+
 logger = logging.getLogger(__name__)
 
 
@@ -73,3 +76,19 @@ def redis_check(client: Redis, timeout_seconds: float) -> DependencyCheck:
             raise ConnectionError("redis ping returned false")
 
     return lambda: _timed("redis", probe, timeout_seconds)
+
+
+def clamav_check(host: str, port: int, timeout_seconds: float) -> DependencyCheck:
+    """Uploads are refused while the scanner is down, so it counts as a dependency."""
+    return lambda: _timed(
+        "clamav", lambda: scanner.ping(host, port, timeout_seconds), timeout_seconds
+    )
+
+
+def dependency_checks(engine: Engine, client: Redis, settings: Settings) -> list[DependencyCheck]:
+    """What "ready" means: PostgreSQL, Redis and, when scanning is on, ClamAV."""
+    timeout = settings.health_check_timeout_seconds
+    checks = [database_check(engine, timeout), redis_check(client, timeout)]
+    if settings.malware_scanner == "clamav":
+        checks.append(clamav_check(settings.clamav_host, settings.clamav_port, timeout))
+    return checks
