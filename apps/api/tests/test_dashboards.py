@@ -226,6 +226,15 @@ def test_workload_capacity_and_unassigned(inline: ApiHarness, api_settings: Sett
     assert s["design_engineer"].get(f"{base}/workload").status_code == 403
     assert s["design_engineer"].put(url, json={}).status_code == 403
 
+    # A suspended assignee counts as missing, so the project shows up as needing someone.
+    suspended = owner.patch(
+        f"{base}/members/{designer['membership_id']}", json={"status": "suspended"}
+    )
+    assert suspended.status_code == 200, suspended.text
+    gaps = {p["id"]: p["missing"] for p in owner.get(f"{base}/workload").json()["unassigned"]}
+    assert gaps[s["project"]["id"]] == ["design_engineer"]
+    assert gaps[second["id"]] == ["project_manager", "design_engineer", "qa_checker"]
+
     engine = create_engine(api_settings.database_url.get_secret_value())
     try:
         with engine.connect() as conn:

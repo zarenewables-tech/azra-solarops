@@ -358,11 +358,22 @@ def workload(
                 over_capacity=None if cap is None else count > cap,
             )
         )
+    eligible: dict[TeamRole, set[uuid.UUID]] = {
+        "project_manager": {u.id for _, u in members},
+        "design_engineer": {
+            u.id for m, u in members if has_permission(m.role, Permission.DESIGN_EDIT)
+        },
+        "qa_checker": {u.id for m, u in members if has_permission(m.role, Permission.QA_CHECK)},
+    }
     unassigned = []
     for project in active:
         if project.status in PRE_ENGINEERING:
             continue
-        missing = [role for role, field in _TEAM_FIELDS if getattr(project, field) is None]
+        # An assignee who was suspended, removed or moved to a role that can't do the work
+        # counts as missing, so the project is not lost from everyone's view.
+        missing = [
+            role for role, field in _TEAM_FIELDS if getattr(project, field) not in eligible[role]
+        ]
         if missing:
             unassigned.append(
                 UnassignedProject(**_brief(project, today).model_dump(), missing=missing)
