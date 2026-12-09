@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from azra_api.audit import service as audit
@@ -81,9 +81,20 @@ def check_code(db: Session, settings: Settings, user: User, code: str) -> str | 
     )
     if secret is not None:
         step = mfa.matching_step(secret, code)
-        if step is not None and (user.mfa_last_step is None or step > user.mfa_last_step):
-            user.mfa_last_step = step
-            return "totp"
+        if step is not None:
+            # Claim the step in one conditional UPDATE, so two requests racing with the same
+            # code cannot both pass (the row lock makes the second re-check and match nothing).
+            claimed = db.execute(
+                update(User)
+                .where(
+                    User.id == user.id,
+                    or_(User.mfa_last_step.is_(None), User.mfa_last_step < step),
+                )
+                .values(mfa_last_step=step)
+                .returning(User.id)
+            ).first()
+            if claimed is not None:
+                return "totp"
     hashed = mfa.hash_recovery_code(code)
     used = db.execute(
         update(MfaRecoveryCode)

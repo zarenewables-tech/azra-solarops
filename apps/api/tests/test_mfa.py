@@ -15,10 +15,12 @@ from xml.etree import ElementTree
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import select
 
 from azra_api.core.config import Settings
-from azra_api.identity import mfa
+from azra_api.identity import mfa, mfa_service
 from azra_api.identity.deps import CurrentUser, require_platform_admin
+from azra_api.identity.models import User
 
 from .conftest import STRONG_PASSWORD, Api, ApiHarness
 
@@ -171,3 +173,29 @@ def test_platform_admins_need_two_step_sign_in_in_production() -> None:
         assert "two-step sign-in" in str(refused.value.detail)
     with pytest.raises(HTTPException):
         call("production", mfa_on=True, admin=False)
+
+
+def test_a_code_cannot_be_used_twice_by_racing_requests(
+    harness: ApiHarness, api_settings: Settings
+) -> None:
+    """Two requests that both loaded the user before either saved: only one may pass."""
+    email = "owner@mfa-race.example.com"
+    owner, _ = harness.signup(email, "Synthetic EPC")
+    secret = owner.post("/api/v1/auth/mfa/setup").json()["secret"]
+    step0 = mfa.time_step()
+    on = owner.post(
+        "/api/v1/auth/mfa/enable", json={"password": STRONG_PASSWORD, "code": _code(secret, step0)}
+    )
+    assert on.status_code == 200, on.text
+    code = _code(secret, step0 + 1)
+
+    factory = harness.app.state.session_factory
+    with factory() as first, factory() as second:
+        user_a = first.scalars(select(User).where(User.email_normalized == email)).one()
+        user_b = second.scalars(select(User).where(User.email_normalized == email)).one()
+        assert user_a.mfa_last_step == user_b.mfa_last_step == step0
+        assert mfa_service.check_code(first, api_settings, user_a, code) == "totp"
+        first.commit()
+        # user_b still holds the old last step in memory; the database decides.
+        assert mfa_service.check_code(second, api_settings, user_b, code) is None
+        second.rollback()
