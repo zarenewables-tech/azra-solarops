@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 WEB := apps/web
 
-.PHONY: help setup env deps api web lint format typecheck test test-integration web-check check up down logs migrate platform-admin worker
+.PHONY: help setup env deps api web lint format typecheck test test-integration web-check check up down logs migrate platform-admin worker monitor backup restore-drill
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -75,3 +75,14 @@ migrate: ## Apply database migrations
 platform-admin: ## Grant platform admin (rules administration) to a signed-up user: make platform-admin EMAIL=...
 	@test -n "$(EMAIL)" || (echo "Usage: make platform-admin EMAIL=person@example.com" && exit 1)
 	uv run python -m azra_api.cli grant-platform-admin "$(EMAIL)"
+
+monitor: ## Run the monitoring checks once and email alerts (schedule every 5 minutes)
+	uv run python -m azra_api.cli monitor
+
+backup: ## Back up the database and stored files to BACKUP_DIR (keeps BACKUP_RETENTION_DAYS)
+	PG_DUMP_COMMAND="docker compose exec -T postgres pg_dump" uv run python -m azra_api.cli backup
+
+restore-drill: ## Back up, restore into a scratch database, verify everything, write a report
+	PG_DUMP_COMMAND="docker compose exec -T postgres pg_dump" \
+	PG_RESTORE_COMMAND="docker compose exec -T postgres pg_restore" \
+	uv run python -m azra_api.cli restore-drill

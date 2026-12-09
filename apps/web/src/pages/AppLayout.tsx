@@ -148,6 +148,11 @@ export function AppLayout() {
                 Plans &amp; credits (Azra)
               </NavLink>
             ) : null}
+            {me.user.is_platform_admin ? (
+              <NavLink to="/admin/system" className={navClass}>
+                System health (Azra)
+              </NavLink>
+            ) : null}
           </nav>
         ) : null}
       </header>

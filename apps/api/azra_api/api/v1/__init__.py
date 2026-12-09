@@ -13,6 +13,7 @@ from azra_api.design import router as design
 from azra_api.documents import router as documents
 from azra_api.equipment import router as equipment
 from azra_api.files import router as files
+from azra_api.monitoring import router as monitoring
 from azra_api.portal import router as portal
 from azra_api.projects import router as projects
 from azra_api.quotes import router as quotes
@@ -52,3 +53,4 @@ router.include_router(quotes.org_router)
 router.include_router(quotes.project_router)
 router.include_router(quotes.portal_router)
 router.include_router(dashboards.router)
+router.include_router(monitoring.router)

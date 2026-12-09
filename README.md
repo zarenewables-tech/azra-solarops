@@ -3,7 +3,7 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 10 in progress (dashboards and team workload done; monitoring, backups and pilot deployment next).** Identity and teams, clients and project
+> **Status: Sprint 10 in progress (dashboards, team workload, monitoring and backups done; security review and pilot deployment next).** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
 > (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
@@ -296,6 +296,14 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
 - **Analytics** shows monthly throughput, turnaround, re-issues and QA results, with each
   definition on the page. Engineering hours are not recorded yet and are shown as such.
   Design: ADR 0018.
+
+## Monitoring, alerts and backups (Sprint 10)
+
+- Platform admins see **System health (Azra)**: services, workers, stuck and failed jobs and
+  grouped unexpected errors. The `monitor` service emails new problems every 5 minutes.
+- `make backup` writes a checksummed database and file backup; `make restore-drill` restores
+  it into a scratch database and verifies every table, trigger and file. Runbook:
+  `infra/deployment/backup-and-restore.md`. Design: ADR 0019.
 
 ## Logo and title block
 

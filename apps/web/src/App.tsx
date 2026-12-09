@@ -18,6 +18,7 @@ import { ProjectsPage } from "./pages/ProjectsPage";
 import { QuotesPage } from "./pages/QuotesPage";
 import { WorkloadPage } from "./pages/WorkloadPage";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
+import { SystemHealthPage } from "./pages/SystemHealthPage";
 import { JurisdictionProfilePage } from "./pages/JurisdictionProfilePage";
 import { RulePackPage } from "./pages/RulePackPage";
 import { RulesPage } from "./pages/RulesPage";
@@ -68,6 +69,7 @@ export function App() {
         <Route path="workload" element={<WorkloadPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="admin/billing" element={<BillingAdminPage />} />
+        <Route path="admin/system" element={<SystemHealthPage />} />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

@@ -46,3 +46,47 @@ downgrade → upgrade checked.
   flag used.
 - Whether engineering hours should be recorded (a time log), so hours and cost per project can
   be reported. Until then they are shown as not measured.
+
+# Part 2 — Error and job monitoring, alerts, backups and the restore drill
+
+Design: ADR 0019; runbook `infra/deployment/backup-and-restore.md`. Status: **part 2 done in
+software.**
+
+## What works
+
+- **System health (Azra)** page for platform admins: PostgreSQL and Redis answering or not,
+  background workers and queue, jobs in the last 24 hours, stuck and failed jobs, unexpected
+  errors grouped by where they happen (with how often and the last request id), open problems
+  and the alerts sent. Errors can be marked resolved with a note; they reopen if they recur.
+- Unexpected errors in the API and in document jobs are recorded automatically. Only the error
+  type, code location and route are kept, never the message or any request data.
+- A **monitor** (a new service in docker compose, every 5 minutes) emails new problems to
+  `ALERT_EMAILS` or to the platform admins: a service not answering, no worker, a stuck or
+  failed job, a new error. Ongoing problems repeat hourly and are announced when cleared.
+- **Backups**: one command writes the database dump, the stored files and a checksummed
+  manifest; old backups are removed after 30 days.
+- **Restore drill**: one command backs up, restores into a scratch database, checks every
+  table's row count, the migration version, every protection trigger and every stored file's
+  checksum, then deletes the scratch copy and writes a PASSED/FAILED report.
+
+## Drill results (actual)
+
+- Automated drill (`test_restore_drill_round_trip`, real `pg_dump`/`pg_restore` inside the
+  PostgreSQL 17 container): **PASSED** with synthetic data, and a deliberately damaged file was
+  caught as "SHA-256 mismatch". It now runs in CI on every change.
+- Drill on this developer machine's database: the database restored exactly (50 tables,
+  1,287 rows, 29 protection triggers, migration version matched); the drill reported 199
+  stored files **missing**, because that database holds records from earlier demo sessions
+  whose files were never on this machine. This shows the drill catches lost files instead of
+  passing silently.
+
+## Migration
+
+`20261209_0018_monitoring` — `error_groups`, `monitoring_alerts`. Upgrade → `alembic check` →
+downgrade → upgrade checked.
+
+## Needs Azra
+
+- Who should receive system alerts (`ALERT_EMAILS`), until then every platform admin does.
+- The hosting choice (part 3) decides where the off-site backup copy is kept, and whether
+  contracts require keeping backups longer than 30 days.
