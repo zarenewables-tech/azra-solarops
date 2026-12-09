@@ -28,7 +28,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 - [x] Append-only audit log (database trigger) with audit page
 - [x] Tenant-isolation tests at API and service layers; database trigger test
 - [x] File-layer isolation tests — added with file uploads in Sprint 2
-- [ ] Postgres row-level security as defence in depth — Sprint 10 hardening
+- [ ] Postgres row-level security as defence in depth — after the pilot (security review F-3)
 
 **Done when:** two test organisations are isolated at API, database/service and file access layers.
 
@@ -39,8 +39,8 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 - [x] Six-step project wizard with save-as-draft (blueprint 9.1)
 - [x] Country (IN/US exactly one), state, AHJ/DISCOM, utility fields; unverified-profile warning + acknowledgement
 - [x] Intake completeness checklist; file storage with SHA-256, size limit, extension + signature checks
-- [ ] S3-compatible private bucket backend — Sprint 10 (local disk backend behind the same interface for now)
-- [ ] Malware scanning — Sprint 10 (files are marked "not scanned")
+- [ ] S3-compatible private bucket backend — Sprint 10 part 4, with the hosting choice (local disk backend behind the same interface for now)
+- [ ] Malware scanning — Sprint 10 part 4 (files are marked "not scanned"; security review F-1)
 - [x] Project activity timeline (append-only) and statuses (blueprint 7.2)
 
 **Done when:** a user can create a complete India or US project record and upload source files.
@@ -124,7 +124,10 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 
 - [x] PM/management dashboards, workload, QA queue, turnaround analytics (part 1, ADR 0018)
 - [x] Error and job monitoring, alerts; backup/restore drill (part 2, ADR 0019)
-- [ ] Security review and penetration test plan; pilot deployment (part 3)
+- [x] Two-step sign-in (required for Azra admins in staging/production), security headers,
+      dependency audits in CI, security review and penetration test plan (part 3, ADR 0020)
+- [ ] Malware scanning, object storage, pilot deployment guide with TLS, rollback and support (part 4)
+- [ ] **Blocked on Azra:** independent penetration test; hosting account
 
 **Done when:** pilot customers can use the platform on live projects with support and rollback plans.
 

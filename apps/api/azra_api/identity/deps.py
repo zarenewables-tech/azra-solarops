@@ -107,11 +107,17 @@ def require_permission(permission: Permission) -> Callable[..., OrgContext]:
     return dependency
 
 
-def require_platform_admin(current: AuthenticatedUser) -> CurrentUser:
+def require_platform_admin(current: AuthenticatedUser, settings: AppSettings) -> CurrentUser:
     """Platform Super Admin only (blueprint 6: rule-pack administration). The flag is set
-    outside the organisation APIs (`azra_api.cli grant-platform-admin`)."""
+    outside the organisation APIs (`azra_api.cli grant-platform-admin`). In staging and
+    production a platform admin must also have two-step sign-in on (blueprint 22, ADR 0020)."""
     if not current.user.is_platform_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Platform administrators only.")
+    if settings.app_env in ("staging", "production") and not current.user.mfa_enabled:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Turn on two-step sign-in under My account before using Azra admin pages.",
+        )
     return current
 
 

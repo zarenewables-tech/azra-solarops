@@ -46,6 +46,10 @@ jobs:
           enable-cache: true
       - name: Install Python and dependencies
         run: uv sync --frozen
+      - name: Dependency vulnerability audit (pip-audit, runtime packages)
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --progress-spinner off
       - name: Lint (ruff)
         run: uv run ruff check .
       - name: Format check (ruff)
@@ -78,6 +82,8 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
+      - name: Dependency vulnerability audit (npm, shipped packages)
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
@@ -100,6 +106,16 @@ jobs:
           curl --fail --silent --show-error http://localhost:8000/api/v1/health/ready
           curl --fail --silent --show-error http://localhost:8080/healthz
           curl --fail --silent --show-error http://localhost:8080/api/v1/health/ready
+      - name: Security headers on the app, assets and API (ADR 0020)
+        run: |
+          set -euo pipefail
+          asset=$(curl --fail --silent http://localhost:8080/ | grep -o '/assets/[^"]*\.js' | head -1)
+          for path in / /projects "$asset" /api/v1/health; do
+            headers=$(curl --fail --silent --show-error -o /dev/null -D - "http://localhost:8080$path")
+            for h in content-security-policy x-content-type-options x-frame-options referrer-policy permissions-policy; do
+              echo "$headers" | grep -qi "^$h:" || { echo "missing $h on $path"; exit 1; }
+            done
+          done
       - name: Sign-up and invitation smoke test through nginx
         run: |
           set -euo pipefail

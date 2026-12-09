@@ -23,6 +23,7 @@ import { JurisdictionProfilePage } from "./pages/JurisdictionProfilePage";
 import { RulePackPage } from "./pages/RulePackPage";
 import { RulesPage } from "./pages/RulesPage";
 import { NewProjectPage, ProjectWizardPage } from "./pages/ProjectWizardPage";
+import { AccountPage } from "./pages/AccountPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SignupPage } from "./pages/SignupPage";
 import { TeamPage } from "./pages/TeamPage";
@@ -63,6 +64,7 @@ export function App() {
         <Route path="rules/jurisdictions/:profileId" element={<JurisdictionProfilePage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="account" element={<AccountPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="quotes" element={<QuotesPage />} />

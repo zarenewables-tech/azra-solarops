@@ -67,12 +67,14 @@ def revoke_session(db: Session, record: AuthSession) -> None:
     record.revoked_at = utcnow()
 
 
-def revoke_all_sessions(db: Session, user: User) -> None:
-    db.execute(
-        update(AuthSession)
-        .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
-        .values(revoked_at=utcnow())
+def revoke_all_sessions(db: Session, user: User, *, keep: AuthSession | None = None) -> None:
+    """Sign the user out everywhere, except the session in ``keep`` when one is given."""
+    stmt = update(AuthSession).where(
+        AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None)
     )
+    if keep is not None:
+        stmt = stmt.where(AuthSession.id != keep.id)
+    db.execute(stmt.values(revoked_at=utcnow()))
 
 
 def set_session_cookies(response: Response, issued: IssuedSession, settings: Settings) -> None:

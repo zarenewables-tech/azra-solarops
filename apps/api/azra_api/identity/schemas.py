@@ -42,6 +42,41 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
+class MfaChallenge(BaseModel):
+    """Password accepted; a code from the authenticator app (or a recovery code) is needed."""
+
+    mfa_required: bool = True
+    challenge: str
+    expires_in_seconds: int
+
+
+class MfaVerifyRequest(BaseModel):
+    challenge: str = Field(min_length=10, max_length=300)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class MfaSetupOut(BaseModel):
+    secret: str
+    otpauth_uri: str
+    qr_code: str
+
+
+class MfaConfirmRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class MfaStatusOut(BaseModel):
+    enabled: bool
+    enabled_at: datetime | None
+    recovery_codes_left: int
+    required_for_platform_admin: bool
+
+
+class RecoveryCodesOut(BaseModel):
+    recovery_codes: list[str]
+
+
 class PasswordResetRequest(BaseModel):
     email: EmailStr
 
