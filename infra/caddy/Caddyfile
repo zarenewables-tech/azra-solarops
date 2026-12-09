@@ -14,8 +14,9 @@
 		-Server
 	}
 	request_body {
-		# Slightly above MAX_UPLOAD_BYTES (50 MB), as in nginx.
-		max_size 51MB
+		# Above MAX_UPLOAD_BYTES (50 MiB) plus form overhead; nginx allows 51 MiB. MiB, not MB:
+		# Caddy reads MB as decimal (10^6 bytes).
+		max_size 52MiB
 	}
 	reverse_proxy web:8080
 	log {
