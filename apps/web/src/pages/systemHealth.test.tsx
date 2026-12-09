@@ -79,7 +79,13 @@ describe("System health", () => {
       "GET /api/v1/admin/monitoring": () => json(monitoring()),
       "POST /api/v1/admin/monitoring/errors/e-1/resolve": () => json({}),
       "POST /api/v1/admin/monitoring/run-checks": () =>
-        json({ problems: [{ key: "x", summary: "x" }], sent: ["x"], cleared: [], recipients: 1 }),
+        json({
+          problems: [{ key: "x", summary: "x" }],
+          sent: ["x"],
+          cleared: [],
+          recipients: 1,
+          delivery_failed: false,
+        }),
     });
     const user = userEvent.setup();
     renderApp("/admin/system");

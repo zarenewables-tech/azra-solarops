@@ -108,6 +108,8 @@ class AlertRunOut(BaseModel):
     sent: list[str]
     cleared: list[str]
     recipients: int
+    # True when there was something to send but no email got through; it is retried.
+    delivery_failed: bool = False
 
 
 @dataclass(frozen=True)
@@ -390,32 +392,22 @@ def run_alerts(
     redis: Redis | None,
 ) -> AlertRunOut:
     """Detect problems, email the new (and due repeat) ones in one message, record clears.
-    The caller commits."""
+
+    A problem is recorded as alerted only after the email reached at least one recipient, so
+    when mail fails (or no recipient is set) it is tried again on the next check instead of
+    being lost. The caller commits."""
     now = utcnow()
     results = [check() for check in checks]
     problems = find_problems(db, settings, results, queue_status(settings, redis), now)
     rows = {a.alert_key: a for a in db.scalars(select(MonitoringAlert))}
     repeat_after = timedelta(minutes=settings.alert_repeat_minutes)
-    to_send: list[Problem] = []
-    for p in problems:
-        row = rows.get(p.key)
-        if row is None:
-            db.add(
-                MonitoringAlert(
-                    alert_key=p.key,
-                    summary=p.summary[:300],
-                    first_sent_at=now,
-                    last_sent_at=now,
-                    send_count=1,
-                )
-            )
-            to_send.append(p)
-        elif row.cleared_at is not None or (p.repeat and now - row.last_sent_at >= repeat_after):
-            row.cleared_at = None
-            row.last_sent_at = now
-            row.send_count += 1
-            row.summary = p.summary[:300]
-            to_send.append(p)
+    to_send = [
+        p
+        for p in problems
+        if (row := rows.get(p.key)) is None
+        or row.cleared_at is not None
+        or (p.repeat and now - row.last_sent_at >= repeat_after)
+    ]
     current = {p.key for p in problems}
     cleared = []
     for key, row in rows.items():
@@ -426,9 +418,10 @@ def run_alerts(
             if key.startswith(CONDITION_PREFIXES):
                 cleared.append(row.summary)
     to = recipients(db, settings)
+    delivered = False
     if (to_send or cleared) and not to:
         logger.warning("monitoring found problems but no alert recipient is configured")
-    if to_send or cleared:
+    if (to_send or cleared) and to:
         lines = [f"Azra SolarOps ({settings.app_env}) system monitor", ""]
         if to_send:
             lines += ["Needs attention:", *[f"- {p.summary}" for p in to_send], ""]
@@ -440,11 +433,35 @@ def run_alerts(
             if to_send
             else f"[Azra SolarOps {settings.app_env}] problems cleared"
         )
-        for address in to:
+        results_sent = [
             mailer.send(OutgoingEmail(to=address, subject=subject, text="\n".join(lines)))
+            for address in to
+        ]
+        delivered = any(results_sent)
+        if not delivered:
+            logger.warning("monitoring alert email could not be delivered; will retry")
+    if delivered:
+        for p in to_send:
+            row = rows.get(p.key)
+            if row is None:
+                db.add(
+                    MonitoringAlert(
+                        alert_key=p.key,
+                        summary=p.summary[:300],
+                        first_sent_at=now,
+                        last_sent_at=now,
+                        send_count=1,
+                    )
+                )
+            else:
+                row.cleared_at = None
+                row.last_sent_at = now
+                row.send_count += 1
+                row.summary = p.summary[:300]
     return AlertRunOut(
         problems=[ProblemOut(key=p.key, summary=p.summary) for p in problems],
-        sent=[p.key for p in to_send],
+        sent=[p.key for p in to_send] if delivered else [],
         cleared=cleared,
         recipients=len(to),
+        delivery_failed=bool(to_send) and not delivered,
     )

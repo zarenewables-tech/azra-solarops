@@ -74,6 +74,7 @@ export interface AlertRun {
   sent: string[];
   cleared: string[];
   recipients: number;
+  delivery_failed: boolean;
 }
 
 export const monitoringApi = {

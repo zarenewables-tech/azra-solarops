@@ -127,6 +127,27 @@ def test_job_failures_are_recorded_and_alerted_once(
     assert inline.outbox == []
 
 
+def test_undelivered_alerts_are_retried(
+    inline: ApiHarness, api_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = _admin(inline, api_settings, "mon-retry.example.com")
+    monkeypatch.setattr(jobs, "render_pdf", _boom)
+    s = calc_setup(inline, "owner@mon-retry.example.com")
+    assert s["owner"].post(f"{s['rbase']}/document-packages").json()["status"] == "failed"
+
+    mailer = inline.app.state.mailer
+    monkeypatch.setattr(mailer, "send", lambda _email: False)
+    failed = admin.post(f"{MON}/run-checks").json()
+    assert failed["sent"] == []
+    assert failed["delivery_failed"] is True
+    assert admin.get(MON).json()["alerts"] == []
+
+    monkeypatch.undo()
+    retried = admin.post(f"{MON}/run-checks").json()
+    assert len(retried["sent"]) == 2
+    assert retried["delivery_failed"] is False
+
+
 def test_stuck_jobs_repeat_and_clear(inline: ApiHarness, api_settings: Settings) -> None:
     admin = _admin(inline, api_settings, "mon-stuck.example.com")
     _owner, me = inline.signup("owner@mon-stuck.example.com", "Synthetic EPC")

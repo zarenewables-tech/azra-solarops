@@ -197,7 +197,12 @@ function Alerts({ m }: { m: Monitoring }) {
           No alert recipient is set. Set ALERT_EMAILS or make someone a platform admin.
         </Alert>
       ) : null}
-      {run.isSuccess ? (
+      {run.isSuccess && run.data.delivery_failed ? (
+        <Alert tone="warning">
+          The alert email could not be sent. It will be tried again on the next check.
+        </Alert>
+      ) : null}
+      {run.isSuccess && !run.data.delivery_failed ? (
         <Alert tone="success">
           Checked: {run.data.problems.length} problem(s), {run.data.sent.length} alert(s) sent.
         </Alert>
