@@ -1,7 +1,8 @@
 """Liveness and readiness endpoints.
 
 - GET /api/v1/health        : process is up (no dependency calls). For container liveness.
-- GET /api/v1/health/ready  : PostgreSQL and Redis reachable. 503 when any dependency fails.
+- GET /api/v1/health/ready  : PostgreSQL and Redis (and ClamAV when scanning is on) reachable.
+                              503 when any dependency fails.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pydantic import BaseModel
 
 from azra_api import __version__
 from azra_api.core.config import Settings, get_app_settings
-from azra_api.health import DependencyCheck, DependencyStatus, database_check, redis_check
+from azra_api.health import DependencyCheck, DependencyStatus, dependency_checks
 
 router = APIRouter(prefix="/health", tags=["health"])
 
@@ -33,8 +34,7 @@ class ReadinessResponse(BaseModel):
 
 def get_dependency_checks(request: Request) -> list[DependencyCheck]:
     state = request.app.state
-    timeout = state.settings.health_check_timeout_seconds
-    return [database_check(state.db_engine, timeout), redis_check(state.redis, timeout)]
+    return dependency_checks(state.db_engine, state.redis, state.settings)
 
 
 @router.get("", response_model=LivenessResponse)

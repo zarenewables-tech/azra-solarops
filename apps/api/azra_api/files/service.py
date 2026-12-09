@@ -14,6 +14,8 @@ from fastapi import HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from azra_api.core.config import Settings
+from azra_api.files import scanner
 from azra_api.files.models import FileCategory, MalwareScanStatus, StoredFile
 from azra_api.files.storage import FileStorage, build_key
 from azra_api.files.validation import FileType, UnsupportedFileError, clean_filename, detect_type
@@ -32,14 +34,16 @@ class InspectedUpload:
     size: int
     sha256: str
     source: BinaryIO
+    scan_status: MalwareScanStatus = MalwareScanStatus.NOT_SCANNED
 
 
 def too_large_message(limit: int) -> str:
     return f"The file is larger than the {limit // (1024 * 1024)} MB upload limit."
 
 
-def inspect_upload(upload: UploadFile, max_bytes: int) -> InspectedUpload:
-    """Measure, hash and type-check an upload that FastAPI has spooled to a temporary file."""
+def inspect_upload(upload: UploadFile, settings: Settings) -> InspectedUpload:
+    """Measure, hash, type-check and (when switched on) malware-scan a spooled upload."""
+    max_bytes = settings.max_upload_bytes
     source = upload.file
     digest = hashlib.sha256()
     size = 0
@@ -57,7 +61,34 @@ def inspect_upload(upload: UploadFile, max_bytes: int) -> InspectedUpload:
     except UnsupportedFileError as exc:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, str(exc)) from exc
     source.seek(0)
-    return InspectedUpload(filename, file_type, size, digest.hexdigest(), source)
+    sha256 = digest.hexdigest()
+    scan_status = _malware_scan(source, sha256, settings)
+    return InspectedUpload(filename, file_type, size, sha256, source, scan_status)
+
+
+def _malware_scan(source: BinaryIO, sha256: str, settings: Settings) -> MalwareScanStatus:
+    """Scan with clamd when configured; refuse the upload if infected or if no answer (ADR 0021)."""
+    if settings.malware_scanner == "none":
+        return MalwareScanStatus.NOT_SCANNED
+    try:
+        result = scanner.scan(
+            source, settings.clamav_host, settings.clamav_port, settings.clamav_timeout_seconds
+        )
+    except scanner.ScannerUnavailableError as exc:
+        logger.error("malware scanner unavailable: %s", exc)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "The malware scanner is not answering, so the file was not saved. "
+            "Please try again in a few minutes.",
+        ) from exc
+    if result.verdict == "infected":
+        # The hash and signature identify the file for Azra support; no name or content logged.
+        logger.warning("upload blocked by malware scanner: %s sha256=%s", result.signature, sha256)
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"The malware scanner blocked this file ({result.signature}). It was not saved.",
+        )
+    return MalwareScanStatus.CLEAN
 
 
 def store_upload(
@@ -93,7 +124,7 @@ def store_upload(
         description=(description or "").strip() or None,
         version=(previous.version + 1) if previous else 1,
         supersedes_file_id=previous.id if previous else None,
-        malware_scan_status=MalwareScanStatus.NOT_SCANNED,
+        malware_scan_status=upload.scan_status,
     )
     try:
         db.add(stored)

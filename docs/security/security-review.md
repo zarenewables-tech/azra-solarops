@@ -12,10 +12,10 @@
 
 ## Summary
 
-No open finding blocks a supervised pilot. Four findings remain open, all with an owner and a
-plan (table at the end). The most important for a pilot are **malware scanning of uploads**
-(F-1) and the **choice of where files and backups are kept** (F-2), which both depend on the
-hosting decision in part 4.
+No open finding blocks a supervised pilot. Of five findings, two are fixed (F-1 malware
+scanning, F-5 forged client addresses) and three remain open with an owner and a plan (table at
+the end). The most important for a pilot is the **choice of where files and backups are kept**
+(F-2), which depends on Azra's hosting decision.
 
 ## Controls checked
 
@@ -64,8 +64,9 @@ hosting decision in part 4.
   These are covered by the calculation, rules and review tests.
 - Rate limits (Redis) on sign-in, two-step verification (per IP and per user), sign-up,
   password reset, invitation look-up and acceptance, and file uploads. Payment webhooks are not
-  rate limited but are rejected without a valid signature; the reverse proxy in part 4 adds a
-  general per-IP request limit.
+  rate limited but are rejected without a valid signature.
+- Client addresses used by those limits and the audit log cannot be forged by the client
+  (F-5, fixed in part 4; ADR 0021).
 
 ### Security misconfiguration (A05)
 
@@ -104,7 +105,9 @@ hosting decision in part 4.
 - Payment webhooks are accepted only with a valid signature and are idempotent.
 - Lockfiles (`uv.lock`, `package-lock.json`) pin every dependency; CI installs with
   `--frozen` / `npm ci`.
-- Open: uploads are marked "not scanned" (F-1).
+- Uploads are scanned by ClamAV before they are stored; infected files are refused and an
+  unavailable scanner refuses the upload rather than storing it unscanned (F-1, fixed in part 4;
+  ADR 0021).
 
 ### Logging and monitoring (A09)
 
@@ -123,13 +126,14 @@ hosting decision in part 4.
 
 | Id | Finding | Risk for the pilot | Plan | Owner |
 | --- | --- | --- | --- | --- |
-| F-1 | Uploaded files are not scanned for malware; they are labelled "not scanned" in the app. Files are only ever downloaded, never opened by the server except PDFs/images the document engine reads. | Medium | Add a ClamAV scanning service in the production compose (part 4); quarantine infected files. | Development, part 4 |
+| F-1 | Uploaded files were not scanned for malware. | Medium | **Fixed (part 4):** ClamAV scans every upload before storage; fail closed. | Done |
 | F-2 | Files are kept on the server's disk. The S3-compatible backend and the off-site backup copy depend on the hosting provider. | Medium (data loss if the disk fails between backups) | Decide hosting in part 4; enable object storage and an off-site copy. | Azra (hosting choice), then development |
 | F-3 | No PostgreSQL row-level security as a second layer behind the service checks. | Low (service checks are tested on every route) | Add RLS policies on customer tables after the pilot, with tests. | Development, post-pilot |
 | F-4 | Organisation owners cannot require two-step sign-in for their own staff. | Low | Per-organisation setting after the pilot, if pilot customers ask. | Development, post-pilot |
+| F-5 | A client could set its own address through `X-Forwarded-For` (uvicorn trusted every proxy and nginx appended), getting around per-IP limits and forging audit IPs. Found while preparing the deployment. | Medium | **Fixed (part 4):** Caddy and nginx replace the header; nginx trusts it only from the private network; CI checks it. | Done |
 
 ## Needs Azra
 
 - Engage an independent tester for the penetration test before paid launch (plan attached).
-- Choose the hosting provider (decides F-1 and F-2 details).
+- Choose the hosting provider (decides F-2).
 - Platform admins: set up two-step sign-in on the first sign-in to the pilot.

@@ -39,8 +39,8 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 - [x] Six-step project wizard with save-as-draft (blueprint 9.1)
 - [x] Country (IN/US exactly one), state, AHJ/DISCOM, utility fields; unverified-profile warning + acknowledgement
 - [x] Intake completeness checklist; file storage with SHA-256, size limit, extension + signature checks
-- [ ] S3-compatible private bucket backend — Sprint 10 part 4, with the hosting choice (local disk backend behind the same interface for now)
-- [ ] Malware scanning — Sprint 10 part 4 (files are marked "not scanned"; security review F-1)
+- [ ] S3-compatible private bucket backend — after the pilot, with the hosting choice (security review F-2; local disk for the pilot)
+- [x] Malware scanning — ClamAV, Sprint 10 part 4 (ADR 0021)
 - [x] Project activity timeline (append-only) and statuses (blueprint 7.2)
 
 **Done when:** a user can create a complete India or US project record and upload source files.
@@ -126,8 +126,11 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started. Update at the end of e
 - [x] Error and job monitoring, alerts; backup/restore drill (part 2, ADR 0019)
 - [x] Two-step sign-in (required for Azra admins in staging/production), security headers,
       dependency audits in CI, security review and penetration test plan (part 3, ADR 0020)
-- [ ] Malware scanning, object storage, pilot deployment guide with TLS, rollback and support (part 4)
-- [ ] **Blocked on Azra:** independent penetration test; hosting account
+- [x] Malware scanning (ClamAV), production compose with automatic HTTPS, nightly backups,
+      deploy/rollback/smoke-test scripts, pilot guide with rollback and support plans (part 4, ADR 0021)
+- [ ] **Blocked on Azra:** hosting account and domain, SMTP account, off-site backup storage,
+      alert recipients, independent penetration test
+- [ ] Object storage backend — after the pilot (security review F-2)
 
 **Done when:** pilot customers can use the platform on live projects with support and rollback plans.
 

@@ -167,7 +167,7 @@ def import_tables(
         )
     stored = None
     if source is not None:
-        inspected = file_service.inspect_upload(source, settings.max_upload_bytes)
+        inspected = file_service.inspect_upload(source, settings)
         stored = file_service.store_upload(
             db,
             storage,
@@ -385,7 +385,7 @@ def upload_source(
     limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
     table = service.get_table_or_404(db, ctx.organization.id, table_id, for_update=True)
     service.require_editable(table)
-    inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
+    inspected = file_service.inspect_upload(file, settings)
     previous = db.get(StoredFile, table.source_file_id) if table.source_file_id else None
     if previous is not None and previous.superseded_by_file_id is not None:
         previous = None

@@ -172,7 +172,9 @@ Upload rules: extension allow-list (PDF, PNG, JPEG, HEIC/HEIF, TIFF, DWG, DXF, X
 TXT) **and** a content signature check; macro-enabled Office files and archives are refused (415);
 files over `MAX_UPLOAD_BYTES` get 413. The stored MIME type comes from the allow-list, the storage
 key is server-generated, originals are never overwritten, and a new version supersedes the old
-one (both stay downloadable).
+one (both stay downloadable). With `MALWARE_SCANNER=clamav` (production) every upload is scanned
+before storage: infected → 422 naming the signature; scanner not answering → 503 (nothing is
+stored unscanned); `malware_scan_status` is then `clean`. `GET /health/ready` includes `clamav`.
 
 All future write endpoints must check organisation membership, role permission and tenant scope
 (CLAUDE.md rule 13) and accept an `Idempotency-Key` header where retries are likely.

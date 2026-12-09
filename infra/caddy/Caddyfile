@@ -1,0 +1,26 @@
+# TLS front door for the pilot (ADR 0021). Caddy gets and renews a Let's Encrypt certificate
+# for AZRA_DOMAIN and redirects plain HTTP to HTTPS on its own.
+# Caddy sets X-Forwarded-For to the connecting client's address and ignores any value the
+# client sent (no trusted_proxies are configured), which the web container relies on.
+{
+	email {$ACME_EMAIL}
+}
+
+{$AZRA_DOMAIN} {
+	encode zstd gzip
+	header {
+		# Browsers only use HTTPS for this site for a year after the first visit.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	request_body {
+		# Above MAX_UPLOAD_BYTES (50 MiB) plus form overhead; nginx allows 51 MiB. MiB, not MB:
+		# Caddy reads MB as decimal (10^6 bytes).
+		max_size 52MiB
+	}
+	reverse_proxy web:8080
+	log {
+		output stdout
+		format json
+	}
+}

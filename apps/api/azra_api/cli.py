@@ -45,7 +45,7 @@ def monitor() -> int:
     from redis import Redis
 
     from azra_api.core.email import Mailer
-    from azra_api.health import database_check, redis_check
+    from azra_api.health import dependency_checks
     from azra_api.monitoring.service import run_alerts
 
     settings = get_settings()
@@ -55,14 +55,13 @@ def monitor() -> int:
         socket_connect_timeout=settings.health_check_timeout_seconds,
         socket_timeout=settings.health_check_timeout_seconds,
     )
-    timeout = settings.health_check_timeout_seconds
     try:
         with build_session_factory(engine)() as db:
             out = run_alerts(
                 db,
                 settings,
                 Mailer(settings),
-                [database_check(engine, timeout), redis_check(redis, timeout)],
+                dependency_checks(engine, redis, settings),
                 redis,
             )
             db.commit()

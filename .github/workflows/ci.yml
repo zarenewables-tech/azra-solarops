@@ -33,6 +33,10 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
+      clamav:
+        # Real ClamAV with bundled signatures, for test_real_clamav_detects_the_eicar_test_file.
+        image: clamav/clamav:1.5
+        ports: ["3310:3310"]
     env:
       APP_ENV: test
       DATABASE_URL: postgresql+psycopg://azra:azra_ci_password@localhost:5432/azra_solarops
@@ -62,6 +66,7 @@ jobs:
         env:
           AZRA_TEST_PG_DUMP: docker exec -i ${{ job.services.postgres.id }} pg_dump
           AZRA_TEST_PG_RESTORE: docker exec -i ${{ job.services.postgres.id }} pg_restore
+          AZRA_TEST_CLAMAV: localhost:3310
         run: uv run pytest --cov=azra_api --cov-report=term-missing
       - name: Migrations apply cleanly
         run: uv run alembic upgrade head && uv run alembic check
@@ -174,3 +179,87 @@ jobs:
       - name: Stop stack
         if: always()
         run: docker compose down -v
+
+  pilot:
+    name: Pilot deployment · TLS, ClamAV, backups, rollback
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Production settings for a local test (synthetic, not real secrets)
+        run: |
+          cp infra/deployment/production.env.example .env.production
+          python3 - <<'PY'
+          import re, secrets
+          path = ".env.production"
+          text = open(path).read()
+          values = {
+              "AZRA_DOMAIN": "localhost",
+              "ACME_EMAIL": "ci@example.com",
+              "WEB_BASE_URL": "https://localhost",
+              "CORS_ORIGINS": "https://localhost",
+              "SECRET_KEY": secrets.token_urlsafe(48),
+              "POSTGRES_PASSWORD": secrets.token_urlsafe(24),
+              "ALLOW_SELF_SIGNUP": "true",
+              "MAIL_BACKEND": "disabled",
+          }
+          for key, value in values.items():
+              text = re.sub(rf"^{key}=.*$", f"{key}={value}", text, flags=re.M)
+          open(path, "w").write(text)
+          PY
+      - name: Deploy
+        run: ./infra/deployment/deploy.sh
+      - name: Smoke test from outside
+        run: AZRA_SMOKE_INSECURE=1 ./infra/deployment/smoke-test.sh localhost
+      - name: Uploads are virus-scanned; a forged client address is ignored
+        run: |
+          set -euo pipefail
+          jar=$(mktemp)
+          c=(curl --fail --silent --show-error --insecure -c "$jar" -b "$jar" -H 'Origin: https://localhost')
+          "${c[@]}" -H 'Content-Type: application/json' -H 'X-Forwarded-For: 203.0.113.99' \
+            -d '{"full_name":"CI Owner","email":"owner@ci.example.com","password":"ci-smoke-password-1","organization_name":"CI EPC","country_code":"IN","timezone":"Asia/Kolkata","accept_terms":true}' \
+            https://localhost/api/v1/auth/signup -o me.json
+          org=$(python3 -c "import json; print(json.load(open('me.json'))['memberships'][0]['organization']['id'])")
+          csrf=$(awk '$6 == "azra_csrf" {print $7}' "$jar")
+          "${c[@]}" -H 'Content-Type: application/json' -H "X-CSRF-Token: $csrf" \
+            -d '{"name":"CI project","project_type":"rooftop_pv","country_code":"IN","currency":"INR","unit_system":"metric"}' \
+            "https://localhost/api/v1/organizations/$org/projects" -o project.json
+          url="https://localhost/api/v1/organizations/$org/projects/$(python3 -c "import json; print(json.load(open('project.json'))['id'])")/files"
+          printf '%%PDF-1.7\n%% CI synthetic fixture\n%%%%EOF\n' > roof.pdf
+          "${c[@]}" -H "X-CSRF-Token: $csrf" -F "file=@roof.pdf;type=application/pdf" -F category=roof_plan "$url" -o file.json
+          python3 -c "import json; f=json.load(open('file.json')); assert f['malware_scan_status']=='clean', f"
+          # The EICAR anti-malware test file (harmless), joined here so the repository never
+          # holds the whole string.
+          printf '%s%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > eicar.txt
+          code=$(curl --silent --insecure -c "$jar" -b "$jar" -H 'Origin: https://localhost' -H "X-CSRF-Token: $csrf" \
+            -F "file=@eicar.txt;type=text/plain" -F category=other -o blocked.json -w '%{http_code}' "$url")
+          cat blocked.json; echo
+          [ "$code" = "422" ]
+          grep -qi eicar blocked.json
+          # The audit log must show the real (Docker network) address, not the forged one.
+          AZRA_VERSION=$(cat .azra-version) docker compose --env-file .env.production -f docker-compose.prod.yml \
+            exec -T postgres psql -U azra -d azra_solarops -tAc \
+            "select count(*) from audit_logs where ip_address = '203.0.113.99'" | grep -qx 0
+      - name: Restore drill inside the production image
+        run: |
+          AZRA_VERSION=$(cat .azra-version) docker compose --env-file .env.production -f docker-compose.prod.yml \
+            run --rm --no-deps backup python -m azra_api.cli restore-drill
+      - name: Roll back to an earlier image and forward again
+        run: |
+          set -euo pipefail
+          v=$(cat .azra-version)
+          # Stand-in for an earlier release: the same images under another tag.
+          docker tag "azra-solarops-api:$v" azra-solarops-api:ci-previous
+          docker tag "azra-solarops-web:$v" azra-solarops-web:ci-previous
+          echo ci-previous > .azra-version.previous
+          AZRA_ROLLBACK_YES=yes ./infra/deployment/rollback.sh
+          [ "$(cat .azra-version)" = ci-previous ]
+          AZRA_SMOKE_INSECURE=1 ./infra/deployment/smoke-test.sh localhost
+          ./infra/deployment/rollback.sh "$v"
+          [ "$(cat .azra-version)" = "$v" ]
+          ls backups/ | grep -c azra-backup
+      - name: Logs on failure
+        if: failure()
+        run: |
+          AZRA_VERSION=$(cat .azra-version 2>/dev/null || echo none) \
+            docker compose --env-file .env.production -f docker-compose.prod.yml logs --no-color

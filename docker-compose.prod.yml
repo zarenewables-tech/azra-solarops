@@ -1,0 +1,145 @@
+# Azra SolarOps pilot deployment on one server (ADR 0021, infra/deployment/pilot-deployment.md).
+#
+#   cp infra/deployment/production.env.example .env.production   # then fill it in
+#   ./infra/deployment/deploy.sh                                   # backup, build, migrate, start
+#
+# Only Caddy is reachable from the internet (ports 80 and 443). It obtains and renews the TLS
+# certificate for AZRA_DOMAIN automatically. Everything else talks on the private network.
+# Images are tagged with AZRA_VERSION (the git commit), so a rollback starts the previous tag.
+
+x-app: &app
+  image: azra-solarops-api:${AZRA_VERSION:?set AZRA_VERSION (deploy.sh does this)}
+  restart: unless-stopped
+  env_file: [.env.production]
+  environment: &app-env
+    APP_ENV: production
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-azra}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-azra_solarops}
+    REDIS_URL: redis://redis:6379/0
+    FILE_STORAGE_BACKEND: local
+    FILE_STORAGE_PATH: /data/files
+    MALWARE_SCANNER: clamav
+    CLAMAV_HOST: clamav
+    BACKUP_DIR: /backups
+    GIT_COMMIT: ${AZRA_VERSION}
+  volumes:
+    - api-files:/data/files
+    - ${AZRA_BACKUP_DIR:-./backups}:/backups
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      AZRA_DOMAIN: ${AZRA_DOMAIN:?set AZRA_DOMAIN in .env.production}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env.production}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+
+  web:
+    image: azra-solarops-web:${AZRA_VERSION}
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+      args:
+        GIT_COMMIT: ${AZRA_VERSION}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+
+  worker:
+    <<: *app
+    command: ["rq", "worker", "documents", "--url", "redis://redis:6379/0"]
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  monitor:
+    # Health checks every 5 minutes; emails ALERT_EMAILS or the platform admins (ADR 0019).
+    <<: *app
+    command: ["sh", "-c", "while true; do python -m azra_api.cli monitor; sleep 300; done"]
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  backup:
+    # Nightly backup at 01:30 server time, kept BACKUP_RETENTION_DAYS days (ADR 0019).
+    <<: *app
+    command:
+      - sh
+      - -c
+      - while true; do sleep $$(( $$(date -d 'tomorrow 01:30' +%s) - $$(date +%s) )); python -m azra_api.cli backup; done
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-azra}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: ${POSTGRES_DB:-azra_solarops}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  clamav:
+    # Needs about 3-4 GB of memory (ClamAV's own guidance). Signatures update automatically.
+    image: clamav/clamav:1.5
+    restart: unless-stopped
+    volumes:
+      - ./infra/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+      - clamav-db:/var/lib/clamav
+
+volumes:
+  postgres-data:
+  redis-data:
+  api-files:
+  caddy-data:
+  caddy-config:
+  clamav-db:

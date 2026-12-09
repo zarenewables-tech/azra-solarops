@@ -105,7 +105,7 @@ def set_logo(
     """Upload the organisation logo used in generated title blocks (PNG or JPEG)."""
     # Same per-user limit as project uploads: every logo version is kept.
     limiter.hit("upload", str(ctx.user.id), settings.rate_limit_upload_per_hour, 3600)
-    inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
+    inspected = file_service.inspect_upload(file, settings)
     png = normalise_logo(inspected.source.read())
     org = ctx.organization
     stored = file_service.store_upload(

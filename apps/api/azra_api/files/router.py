@@ -193,7 +193,7 @@ def upload_file(
                 "That file has already been replaced. Upload a new version of the latest one.",
             )
 
-    inspected = file_service.inspect_upload(file, settings.max_upload_bytes)
+    inspected = file_service.inspect_upload(file, settings)
     stored = file_service.store_upload(
         db,
         storage,
