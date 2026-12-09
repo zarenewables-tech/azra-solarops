@@ -21,7 +21,7 @@ from azra_api.identity.models import (
     OrganizationMembership,
     User,
 )
-from azra_api.identity.roles import INTERNAL_ROLES
+from azra_api.identity.roles import INTERNAL_ROLES, Permission, has_permission
 from azra_api.projects import intake as intake_policy
 from azra_api.projects.models import (
     CountryCode,
@@ -139,6 +139,86 @@ def _check_project_manager(db: Session, org_id: uuid.UUID, user_id: uuid.UUID | 
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "The project manager must be an active member of your organisation's team.",
         )
+
+
+def _team_member(
+    db: Session, org_id: uuid.UUID, user_id: uuid.UUID, needs: Permission, label: str
+) -> None:
+    membership = db.scalar(
+        select(OrganizationMembership).where(
+            OrganizationMembership.organization_id == org_id,
+            OrganizationMembership.user_id == user_id,
+            OrganizationMembership.status == MembershipStatus.ACTIVE,
+        )
+    )
+    if membership is None or not has_permission(membership.role, needs):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"The {label} must be an active team member whose role allows that work.",
+        )
+
+
+def update_team(
+    db: Session,
+    *,
+    project: Project,
+    actor: User,
+    project_manager_id: uuid.UUID | None,
+    design_engineer_id: uuid.UUID | None,
+    qa_checker_id: uuid.UUID | None,
+    ip: str | None,
+) -> list[str]:
+    """Plan who manages, designs and checks the project (blueprint 7.3, ADR 0018).
+
+    The engineer needs design-edit rights and the checker needs QA-check rights. The checker
+    must not be the planned engineer, because a check must be independent of the design. This is
+    planning data: the review workflow still enforces independence on every review round.
+    """
+    org_id = project.organization_id
+    _check_project_manager(db, org_id, project_manager_id)
+    if design_engineer_id is not None:
+        _team_member(db, org_id, design_engineer_id, Permission.DESIGN_EDIT, "design engineer")
+    if qa_checker_id is not None:
+        _team_member(db, org_id, qa_checker_id, Permission.QA_CHECK, "QA checker")
+        if qa_checker_id == design_engineer_id:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "The QA checker must be a different person from the design engineer.",
+            )
+    wanted = {
+        "project_manager_id": project_manager_id,
+        "design_engineer_id": design_engineer_id,
+        "qa_checker_id": qa_checker_id,
+    }
+    changed = [k for k, v in wanted.items() if getattr(project, k) != v]
+    if not changed:
+        return []
+    people = people_by_id(db, set(wanted.values()))
+    details: dict[str, Any] = {}
+    parts: list[str] = []
+    for key in changed:
+        value = wanted[key]
+        setattr(project, key, value)
+        name = people[value].full_name if value is not None and value in people else "nobody"
+        details[key] = str(value) if value else None
+        parts.append(f"{_TEAM_LABELS[key]}: {name}")
+    record_activity(
+        db,
+        project,
+        actor,
+        "project.team_updated",
+        "Team updated. " + "; ".join(parts),
+        details,
+        ip=ip,
+    )
+    return changed
+
+
+_TEAM_LABELS = {
+    "project_manager_id": "Project manager",
+    "design_engineer_id": "Design engineer",
+    "qa_checker_id": "QA checker",
+}
 
 
 def _check_number_free(
@@ -945,6 +1025,8 @@ def detail(db: Session, project: Project) -> ProjectOut:
         db,
         {
             project.project_manager_id,
+            project.design_engineer_id,
+            project.qa_checker_id,
             project.created_by,
             profile.unverified_acknowledged_by,
             profile.rule_pack_selected_by,
@@ -989,6 +1071,10 @@ def detail(db: Session, project: Project) -> ProjectOut:
         project_manager=people.get(project.project_manager_id)
         if project.project_manager_id
         else None,
+        design_engineer=people.get(project.design_engineer_id)
+        if project.design_engineer_id
+        else None,
+        qa_checker=people.get(project.qa_checker_id) if project.qa_checker_id else None,
         due_date=project.due_date,
         permit_submission_date=project.permit_submission_date,
         wizard_step=project.wizard_step,

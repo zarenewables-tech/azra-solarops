@@ -3,12 +3,12 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 9 complete (plans, project credits, quotes, invoices and payments).** Identity and teams, clients and project
+> **Status: Sprint 10 in progress (dashboards and team workload done; monitoring, backups and pilot deployment next).** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
 > (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
 > review with checker and approving-engineer sign-off, the client review portal, issuing approved
-> packages and comparing package versions, plans with a project-credit ledger, quotes with client approval, and invoices with online payment (off until provider keys are set) work. No rule values are shipped. See
+> packages and comparing package versions, plans with a project-credit ledger, quotes with client approval, invoices with online payment (off until provider keys are set), and the main dashboard, team workload and analytics work. No rule values are shipped. See
 > [`docs/sprint-backlog.md`](docs/sprint-backlog.md).
 
 The platform assists design production. It is not the engineer of record, it does not approve
@@ -286,6 +286,16 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
 - Online payment uses Razorpay (India) or Stripe (US) once their keys and webhook secrets are
   set (see `.env.example`); webhooks are signature-checked and recorded once. Azra exports
   issued invoices as CSV for its accountant. Design: ADR 0017.
+
+## Dashboards, team workload and analytics (Sprint 10)
+
+- The home page shows each person's projects, QA findings assigned to them, the QA queue,
+  projects by stage, overdue projects, recent activity and this month's usage.
+- Managers assign each project's PM, design engineer and QA checker on the project page, and
+  see everyone's workload, skills and capacity under **Workload**.
+- **Analytics** shows monthly throughput, turnaround, re-issues and QA results, with each
+  definition on the page. Engineering hours are not recorded yet and are shown as such.
+  Design: ADR 0018.
 
 ## Logo and title block
 

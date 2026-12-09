@@ -198,6 +198,14 @@ class Project(UUIDPrimaryKey, OrgOwned, Timestamps, Base):
     project_manager_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
     )
+    # Planned team (blueprint 7.3: the PM assigns an engineer and a checker). Planning data
+    # only: the review workflow still enforces its own independence rules (Sprint 10, ADR 0018).
+    design_engineer_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    qa_checker_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
     due_date: Mapped[date | None] = mapped_column(Date)
     permit_submission_date: Mapped[date | None] = mapped_column(Date)
     wizard_step: Mapped[int] = mapped_column(Integer, default=1)

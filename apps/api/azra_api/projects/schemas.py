@@ -348,6 +348,16 @@ class IntakeReport(BaseModel):
 # ---- Status and activity --------------------------------------------------------------------
 
 
+class TeamUpdate(BaseModel):
+    """The planned project team (blueprint 7.3). Every field is replaced; null clears it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_manager_id: uuid.UUID | None = None
+    design_engineer_id: uuid.UUID | None = None
+    qa_checker_id: uuid.UUID | None = None
+
+
 class StatusChange(BaseModel):
     status: ProjectStatus
     note: Text300 | None = None
@@ -399,6 +409,8 @@ class ProjectOut(BaseModel):
     status: ProjectStatus
     priority: Priority
     project_manager: PersonRef | None
+    design_engineer: PersonRef | None = None
+    qa_checker: PersonRef | None = None
     due_date: date | None
     permit_submission_date: date | None
     wizard_step: int

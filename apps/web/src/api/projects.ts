@@ -281,6 +281,8 @@ export interface Project {
   status: ProjectStatus;
   priority: Priority;
   project_manager: PersonRef | null;
+  design_engineer: PersonRef | null;
+  qa_checker: PersonRef | null;
   due_date: string | null;
   permit_submission_date: string | null;
   wizard_step: number;
@@ -402,6 +404,13 @@ export const clientsApi = {
     apiDelete(`${org(orgId)}/clients/${id}/contacts/${contactId}`),
 };
 
+/** The planned project team (blueprint 7.3). Every field is replaced; null clears it. */
+export interface TeamInput {
+  project_manager_id: string | null;
+  design_engineer_id: string | null;
+  qa_checker_id: string | null;
+}
+
 export const projectsApi = {
   list: async (orgId: string, filters: ProjectFilters) =>
     (await apiGet<ProjectPage>(`${org(orgId)}/projects${filterQuery(filters)}`)).data,
@@ -432,6 +441,8 @@ export const projectsApi = {
     apiPut<Project>(`${proj(orgId, id)}/deliverables`, { deliverables }),
   validateIntake: (orgId: string, id: string) =>
     apiPost<IntakeReport>(`${proj(orgId, id)}/intake/validate`),
+  updateTeam: (orgId: string, id: string, body: TeamInput) =>
+    apiPut<Project>(`${proj(orgId, id)}/team`, body),
   changeStatus: (orgId: string, id: string, status: ProjectStatus, note?: string) =>
     apiPost<Project>(`${proj(orgId, id)}/status`, { status, note: note ?? null }),
   activity: async (orgId: string, id: string) =>
