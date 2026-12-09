@@ -3,7 +3,7 @@
 Multi-tenant Solar PV and BESS engineering workflow platform for EPCs in **India** and the
 **United States**, by Azra Renewable Private Limited.
 
-> **Status: Sprint 10 in progress (dashboards, team workload, monitoring and backups done; security review and pilot deployment next).** Identity and teams, clients and project
+> **Status: Sprint 10 in progress (dashboards, team workload, monitoring, backups and account security done; pilot deployment next).** Identity and teams, clients and project
 > intake, the equipment library, design revisions, PV string and cable calculations, the standards
 > source register, versioned rule packs, jurisdiction profiles and draft document packages
 > (template single-line diagram, schedules, BOQ, calculation reports, DXF export) and internal QA
@@ -304,6 +304,14 @@ Proprietary. © Azra Renewable Private Limited. All rights reserved.
 - `make backup` writes a checksummed database and file backup; `make restore-drill` restores
   it into a scratch database and verifies every table, trigger and file. Runbook:
   `infra/deployment/backup-and-restore.md`. Design: ADR 0019.
+
+## Account security (Sprint 10)
+
+- Under **My account** anyone can turn on **two-step sign-in** with an authenticator app and
+  get ten one-time recovery codes. Azra admin pages require it in staging and production.
+- The web container sends a strict Content-Security-Policy and other security headers; CI
+  checks them and audits Python and npm dependencies for known vulnerabilities.
+- Security review and penetration test plan: `docs/security/`. Design: ADR 0020.
 
 ## Logo and title block
 

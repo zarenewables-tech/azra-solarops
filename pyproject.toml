@@ -19,6 +19,8 @@ dependencies = [
   "reportlab>=5.1",
   "rq>=3.0",
   "ezdxf>=1.4",
+  "cryptography>=51",
+  "segno>=1.6",
 ]
 
 [dependency-groups]

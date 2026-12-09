@@ -90,3 +90,50 @@ downgrade → upgrade checked.
 - Who should receive system alerts (`ALERT_EMAILS`), until then every platform admin does.
 - The hosting choice (part 3) decides where the off-site backup copy is kept, and whether
   contracts require keeping backups longer than 30 days.
+
+# Part 3 — Account security, security headers and the security review
+
+Design: ADR 0020; review `docs/security/security-review.md`; test plan
+`docs/security/penetration-test-plan.md`. Status: **part 3 done in software;** the independent
+penetration test waits for Azra to engage a tester.
+
+## What works
+
+- **My account** page (link in the header): profile, and **two-step sign-in** set-up with a QR
+  code (or a key to type), turned on with password + code, ten recovery codes shown once,
+  making new codes, turning it off. A warning appears when two or fewer codes remain.
+- Sign-in asks for the code (or a recovery code) after the password when it is on. Used codes
+  cannot be replayed; wrong codes are rate limited and audited.
+- Turning it on signs the user out of every other session.
+- **Azra admin pages require two-step sign-in** in staging and production; admins without it
+  get a plain message telling them where to turn it on.
+- **Security headers** on every page, asset and API response: Content-Security-Policy,
+  Permissions-Policy, X-Frame-Options, X-Content-Type-Options, Referrer-Policy and
+  Cross-Origin-Opener-Policy. Before this, nginx silently dropped headers on the app and asset
+  routes; one shared snippet now fixes that and CI checks it.
+- **Dependency audits** in CI for Python and npm.
+
+## Checked in a real browser
+
+The built app was served by nginx with the new headers and the local API, and driven in
+Chromium: sign-up, set-up with a real TOTP code, recovery codes shown, sign-out, sign-in with a
+recovery code, status showing 9 codes left. **No Content-Security-Policy violations** were
+reported. This check found a real defect that the unit tests had missed — the QR code image did
+not display, because the SVG lacked its namespace — fixed, and a test now checks for it.
+
+## Migration
+
+`20261209_0019_two_step_sign_in` — four columns on `users`, table `mfa_recovery_codes`.
+Upgrade → `alembic check` → downgrade → upgrade checked.
+
+## Open findings (from the security review)
+
+F-1 malware scanning and F-2 object storage/off-site backups move to part 4 with the hosting
+choice; F-3 PostgreSQL row-level security and F-4 owner-enforced two-step sign-in after the
+pilot.
+
+## Needs Azra
+
+- Engage an independent penetration tester (plan attached), and say whether any pilot
+  customer requires a CERT-In empanelled auditor.
+- Platform admins set up two-step sign-in at first sign-in to the pilot.

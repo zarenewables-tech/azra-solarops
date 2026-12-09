@@ -61,6 +61,9 @@ export function AppLayout() {
               {me.user.full_name}
               {membership ? ` · ${membership.role_label}` : ""}
             </span>
+            <NavLink to="/account" className="text-slate-700 underline">
+              My account
+            </NavLink>
             <Button
               variant="secondary"
               busy={logout.isPending}

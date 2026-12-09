@@ -166,11 +166,44 @@ export type OrganizationUpdate = Partial<
 
 const org = (id: string) => `/api/v1/organizations/${encodeURIComponent(id)}`;
 
+/** Password accepted; the second step (authenticator or recovery code) is needed (ADR 0020). */
+export interface MfaChallenge {
+  mfa_required: true;
+  challenge: string;
+  expires_in_seconds: number;
+}
+
+export const isMfaChallenge = (value: Me | MfaChallenge): value is MfaChallenge =>
+  "mfa_required" in value;
+
+export interface MfaStatus {
+  enabled: boolean;
+  enabled_at: string | null;
+  recovery_codes_left: number;
+  required_for_platform_admin: boolean;
+}
+
+export interface MfaSetup {
+  secret: string;
+  otpauth_uri: string;
+  qr_code: string;
+}
+
 export const identityApi = {
   me: async (signal?: AbortSignal) =>
     (await apiGet<Me>("/api/v1/auth/me", signal ? { signal } : {})).data,
   login: (email: string, password: string) =>
-    apiPost<Me>("/api/v1/auth/login", { email, password }),
+    apiPost<Me | MfaChallenge>("/api/v1/auth/login", { email, password }),
+  mfaVerify: (challenge: string, code: string) =>
+    apiPost<Me>("/api/v1/auth/mfa/verify", { challenge, code }),
+  mfaStatus: async () => (await apiGet<MfaStatus>("/api/v1/auth/mfa")).data,
+  mfaSetup: () => apiPost<MfaSetup>("/api/v1/auth/mfa/setup"),
+  mfaEnable: (password: string, code: string) =>
+    apiPost<{ recovery_codes: string[] }>("/api/v1/auth/mfa/enable", { password, code }),
+  mfaDisable: (password: string, code: string) =>
+    apiPost<undefined>("/api/v1/auth/mfa/disable", { password, code }),
+  mfaRecoveryCodes: (password: string, code: string) =>
+    apiPost<{ recovery_codes: string[] }>("/api/v1/auth/mfa/recovery-codes", { password, code }),
   signup: (input: SignupInput) => apiPost<Me>("/api/v1/auth/signup", input),
   logout: () => apiPost<undefined>("/api/v1/auth/logout"),
   requestPasswordReset: (email: string) =>

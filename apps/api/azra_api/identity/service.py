@@ -143,9 +143,23 @@ def authenticate(db: Session, email: str, password: str, ip: str) -> User:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password.")
     if passwords.needs_rehash(user.password_hash):
         user.password_hash = passwords.hash_password(password)
-    user.last_login_at = utcnow()
-    audit.record(db, "auth.login", actor_user_id=user.id, ip_address=ip)
+    if user.mfa_enabled:
+        # The password was right; sign-in completes only after the second step (ADR 0020).
+        audit.record(db, "auth.mfa_challenged", actor_user_id=user.id, ip_address=ip)
+        return user
+    complete_login(db, user, ip)
     return user
+
+
+def complete_login(db: Session, user: User, ip: str, *, via: str | None = None) -> None:
+    user.last_login_at = utcnow()
+    audit.record(
+        db,
+        "auth.login",
+        actor_user_id=user.id,
+        details={"mfa": via} if via else None,
+        ip_address=ip,
+    )
 
 
 # ---------------------------------------------------------------- password reset
